@@ -30,6 +30,7 @@ if (!serverPath) process.exit(0);
 const rules = { dict, literalOverrides: json('literal-overrides.json'), displayMaps: json('display-maps.json'), formatters: json('formatter-labels.json'), contextTranslations: json('context-translations.json') };
 const raw = fs.readFileSync(serverPath), result = localizeArchive(raw, rules);
 console.log(`界面文件：${result.fileCount}，中文替换：${result.count}，无法处理：${result.skipped.length}`);
+if (result.nativeMessageCount) console.log(`原生中文消息：${result.nativeMessageCount}（在运行时按消息哈希翻译，不计入静态替换数）`);
 for (const s of result.skipped) console.log('  跳过 ' + s.path + '：' + s.reason);
 
 const a = archive(raw), missing = new Map(), bases = new Set();

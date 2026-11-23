@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { archive, localizeArchive } from '../lib.mjs';
+
+function asar(files) {
+  const tree = {files:{}}, parts=[];
+  let offset=0;
+  for (const [name, source] of Object.entries(files)) {
+    const bytes=Buffer.from(source);
+    tree.files[name]={size:bytes.length,offset:String(offset)};
+    offset+=bytes.length;
+    parts.push(bytes);
+  }
+  const json=Buffer.from(JSON.stringify(tree)), payload=Math.ceil((4+json.length)/4)*4;
+  const header=Buffer.alloc(12+payload);
+  [4,4+payload,payload,json.length].forEach((n,i)=>header.writeUInt32LE(n,i*4));
+  json.copy(header,16);
+  return Buffer.concat([header,...parts]);
+}
+
+const assets='apps/server/dist/client/assets/';
+const messages=assets+'messages-AbCd1234.js', en=assets+'en-AbCd1234.js', zh=assets+'zh-AbCd1234.js';
+const catalogEn='const d={"1111111111111111":"New workspace","2222222222222222":"Files: {count}","3333333333333333":"Open"};export default d;';
+const catalogZh='const d={"1111111111111111":"新工作区","2222222222222222":"文件：{count}","3333333333333333":"打开"};export default d;';
+// Minimized 0.1.11 semantics: both plain and React translators bypass catalogs
+// in the default-English locale. Metadata carries a source hash and variables.
+const runtime=`
+  const active='en', defaultLocale='en';
+  function hash(source,options){if(source==='Unhashable message')throw Error('Bad ICU');return options.$_hash??({'New workspace':'1111111111111111','Files: {count}':'2222222222222222'}[source]);}
+  function marker(source,options){const key=hash(source,{$format:'ICU',...options});return {key};}
+  function decode(value){return typeof value==='object'?value:null;}
+  function format(source,options={}){return source.replace(/\\{count\\}/g,String(options.count));}
+  function translate(value,options={}){let meta=decode(value),opts=typeof meta?.$_source==='string'?meta:options,source=typeof meta?.$_source==='string'?meta.$_source:value,target=active===defaultLocale?undefined:cache.lookupTranslation(active,source,{...opts,$format:'ICU'});return typeof target==='string'?format(target,{...opts,$locale:active,$_fallback:source}):format(source,{...opts,$locale:defaultLocale});}
+  function react({source:s,target:t,options:o,sourceLocale:l}){return t==null?format(s,o):format(t,{$_fallback:s,...o});}
+  export {translate,react};
+`;
+const rules={dict:{},literalOverrides:{},displayMaps:{},formatters:{},contextTranslations:{}};
+
+async function load(source, catalog=catalogZh) {
+  const url='data:text/javascript;base64,'+Buffer.from(catalog).toString('base64');
+  source=source.replace(/(['"])\.\/zh-AbCd1234\.js\1/g,JSON.stringify(url));
+  return import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+}
+
+test('0.1.11 default-English plain and React messages use native Chinese with interpolation',async()=>{
+  const original=await load(runtime);
+  assert.equal(original.translate('New workspace'),'New workspace');
+  const result=localizeArchive(asar({[messages]:runtime,[en]:catalogEn,[zh]:catalogZh,'untouched.txt':'keep'}),rules);
+  assert.ok(result.patched,'native message runtime must be localized even with an empty legacy dictionary');
+  assert.deepEqual(result.skipped,[]);
+  const patched=archive(result.patched), module=await load(patched.read(messages).toString());
+  assert.equal(module.translate('New workspace'),'新工作区');
+  assert.equal(module.translate('Files: {count}',{count:3}),'文件：3');
+  assert.equal(module.translate({$_source:'Open',$_hash:'3333333333333333'}),'打开');
+  assert.equal(module.react({source:'Files: {count}',options:{count:5}}),'文件：5');
+  assert.equal(module.translate('Unknown message'),'Unknown message');
+  assert.equal(module.translate('Unhashable message'),'Unhashable message');
+  assert.equal(patched.read(zh).toString(),catalogZh);
+  assert.equal(patched.read('untouched.txt').toString(),'keep');
+  assert.match(patched.read(messages).toString(),/__t3zhCommandLabelsNative/);
+});
+
+test('older builds without a native Chinese catalog keep existing behavior',()=>{
+  const result=localizeArchive(asar({[messages]:runtime,[en]:catalogEn}),rules);
+  assert.equal(result.patched,null);
+  assert.deepEqual(result.skipped,[]);
+});
+
+test('incomplete native catalogs are not injected into the message runtime',()=>{
+  const partial='const d={"1111111111111111":"新工作区"};export default d;';
+  const result=localizeArchive(asar({[messages]:runtime,[en]:catalogEn,[zh]:partial}),rules);
+  assert.equal(result.patched,null);
+  assert.deepEqual(result.skipped,[]);
+});
+
+test('unrecognized native runtime is reported and never partially instrumented',()=>{
+  const incompatible=runtime.replace('lookupTranslation','renamedTranslation');
+  const result=localizeArchive(asar({[messages]:incompatible,[en]:catalogEn,[zh]:catalogZh}),rules);
+  assert.equal(result.patched,null);
+  assert.equal(result.skipped.length,1);
+  assert.equal(result.skipped[0].path,messages);
+  assert.match(result.skipped[0].reason,/原生消息函数结构不匹配/);
+});

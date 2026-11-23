@@ -51,40 +51,90 @@ export function rebuild(original, replacements) {
 }
 
 const uiKeys = new Set(['children', 'title', 'description', 'placeholder', 'label', 'tooltip', 'aria-label', 'aria-description', 'emptyMessage', 'loadingText', 'message', 'detail', 'heading', 'actionLabel', 'confirmLabel', 'triggerLabel', 'detailLabel', 'subtitle', 'buttonLabel', 'cancelLabel', 'submitLabel', 'emptyText', 'errorMessage', 'successMessage']);
+// Resolve the native message catalog without executing application code. Only
+// hashed keys and static strings (including top-level string aliases) qualify.
+function catalogNodes(ast) {
+  const bindings = new Map();
+  for (const statement of ast.program.body) {
+    if (statement.type === 'VariableDeclaration') {
+      for (const declaration of statement.declarations) {
+        if (declaration.id.type === 'Identifier') bindings.set(declaration.id.name, declaration.init);
+      }
+    }
+  }
+  let catalog;
+  for (const statement of ast.program.body) {
+    if (statement.type === 'ExportDefaultDeclaration') catalog = statement.declaration;
+    if (statement.type === 'ExportNamedDeclaration') {
+      for (const specifier of statement.specifiers) {
+        if ((specifier.exported?.name ?? specifier.exported?.value) === 'default') catalog = bindings.get(specifier.local.name);
+      }
+    }
+  }
+  if (catalog?.type === 'Identifier') catalog = bindings.get(catalog.name);
+  if (catalog?.type !== 'ObjectExpression' || !catalog.properties.length || !catalog.properties.every(p =>
+    p.type === 'ObjectProperty' && !p.computed && /^[a-f0-9]{16}$/.test(p.key.name ?? p.key.value))) return new Map();
+  const nodes = new Map();
+  for (const property of catalog.properties) {
+    const value = property.value.type === 'Identifier' ? bindings.get(property.value.name) : property.value;
+    if (value?.type === 'StringLiteral' || value?.type === 'TemplateLiteral' && value.expressions.length === 0) nodes.set(property.key.name ?? property.key.value, value);
+  }
+  return nodes;
+}
+
+function walkAst(node, fn) {
+  if (!node || typeof node !== 'object') return;
+  fn(node);
+  for (const [key, value] of Object.entries(node)) {
+    if (['loc', 'extra', 'comments', 'tokens'].includes(key)) continue;
+    if (Array.isArray(value)) for (const child of value) walkAst(child, fn);
+    else if (value && typeof value === 'object') walkAst(value, fn);
+  }
+}
+
+// 0.1.11 centralizes UI messages here. Keep source messages, hashes, variable
+// values and account preferences intact; choose Chinese only at display time.
+function nativeRuntimeEdits(source, catalogImport) {
+  const ast = parser.parse(source, {sourceType:'module'});
+  const functions = ast.program.body.filter(n => n.type === 'FunctionDeclaration');
+  const plain = functions.filter(fn => {
+    let match = false;
+    walkAst(fn.body, n => { if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.property.name === 'lookupTranslation') match = true; });
+    return match && fn.params[0]?.type === 'Identifier' && fn.params[1]?.type === 'AssignmentPattern' && fn.params[1].left.type === 'Identifier';
+  });
+  const react = functions.filter(fn => fn.params.length === 1 && fn.params[0].type === 'ObjectPattern' &&
+    ['source','target','options','sourceLocale'].every(key => fn.params[0].properties.some(p => p.key?.name === key && p.value?.type === 'Identifier')));
+  const hashes = new Set();
+  walkAst(ast, n => {
+    if (n.type !== 'CallExpression' || n.callee.type !== 'Identifier' || n.arguments.length !== 2 || n.arguments[1].type !== 'ObjectExpression') return;
+    const properties = n.arguments[1].properties;
+    if (properties.some(p => p.type === 'SpreadElement') && properties.some(p => (p.key?.name ?? p.key?.value) === '$format' && (p.value?.value === 'ICU' || p.value?.quasis?.[0]?.value.cooked === 'ICU'))) hashes.add(n.callee.name);
+  });
+  if (plain.length !== 1 || react.length !== 1 || hashes.size !== 1) throw Error('原生消息函数结构不匹配，未修改消息运行时');
+  const fn = plain[0], value = fn.params[0].name, options = fn.params[1].left.name;
+  const decoders = fn.body.body.filter(n => n.type === 'VariableDeclaration').flatMap(n => n.declarations).filter(n =>
+    n.init?.type === 'CallExpression' && n.init.callee.type === 'Identifier' && n.init.arguments.length === 1 && n.init.arguments[0].name === value);
+  const returnNode = fn.body.body.find(n => n.type === 'ReturnStatement')?.argument;
+  const reactReturn = react[0].body.body.find(n => n.type === 'ReturnStatement')?.argument;
+  if (decoders.length !== 1 || returnNode?.type !== 'ConditionalExpression' || returnNode.consequent?.callee?.type !== 'Identifier' ||
+    returnNode.consequent.callee.name !== returnNode.alternate?.callee?.name || reactReturn?.type !== 'ConditionalExpression' || reactReturn.alternate?.callee?.type !== 'Identifier') throw Error('原生消息格式化函数不匹配');
+  const decode = decoders[0].init.callee.name, format = returnNode.consequent.callee.name, hash = [...hashes][0];
+  const prefix = '__t3zhCommandLabelsNative';
+  if (source.includes(prefix)) throw Error('消息运行时已含有中文补丁');
+  const catalog = prefix + 'Catalog', lookup = prefix + 'Lookup';
+  const initialization = 'import ' + catalog + ' from ' + JSON.stringify(catalogImport) + ';\n' +
+    'function ' + lookup + '(source,options={}){if(typeof source!=="string")return;try{const key=' + hash + '(source,{$format:"ICU",...options});return Object.prototype.hasOwnProperty.call(' + catalog + ',key)&&typeof ' + catalog + '[key]==="string"?' + catalog + '[key]:undefined;}catch{return;}}\n';
+  const plainCode = 'const ' + prefix + 'Meta=' + decode + '(' + value + '),' + prefix + 'Options=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta:' + options + ',' + prefix + 'Source=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta.$_source:' + value + ',' + prefix + 'Text=' + lookup + '(' + prefix + 'Source,' + prefix + 'Options);if(' + prefix + 'Text!==undefined)return ' + format + '(' + prefix + 'Text,{...' + prefix + 'Options,$locale:"zh",$_fallback:' + prefix + 'Source});';
+  const fields = Object.fromEntries(react[0].params[0].properties.map(p => [p.key.name,p.value.name]));
+  const reactCode = 'const ' + prefix + 'Text=' + lookup + '(' + fields.source + ',' + fields.options + ');if(' + prefix + 'Text!==undefined)return ' + reactReturn.alternate.callee.name + '(' + prefix + 'Text,{...' + fields.options + ',$locale:"zh",$_fallback:' + fields.source + '});';
+  return [{start:0,end:0,replacement:initialization},{start:fn.body.start+1,end:fn.body.start+1,replacement:plainCode},{start:react[0].body.start+1,end:react[0].body.start+1,replacement:reactCode}];
+}
+
 export function candidates(source, literalAllowList = [], displayMaps = [], { localeCatalog = false } = {}) {
   const ast = parser.parse(source, { sourceType: 'module' });
   const result = [];
   const approved = new Set(literalAllowList);
-  const catalogStrings = new Set();
-  if (localeCatalog) {
-    // 0.1.10 stores localized settings text under stable message hashes. Follow
-    // only the default-exported catalog and its plain, top-level string aliases.
-    const bindings = new Map();
-    for (const statement of ast.program.body) {
-      if (statement.type === 'VariableDeclaration') {
-        for (const declaration of statement.declarations) {
-          if (declaration.id.type === 'Identifier') bindings.set(declaration.id.name, declaration.init);
-        }
-      }
-    }
-    let catalog;
-    for (const statement of ast.program.body) {
-      if (statement.type === 'ExportDefaultDeclaration') catalog = statement.declaration;
-      if (statement.type === 'ExportNamedDeclaration') {
-        for (const specifier of statement.specifiers) {
-          if ((specifier.exported?.name ?? specifier.exported?.value) === 'default') catalog = bindings.get(specifier.local.name);
-        }
-      }
-    }
-    if (catalog?.type === 'Identifier') catalog = bindings.get(catalog.name);
-    if (catalog?.type === 'ObjectExpression' && catalog.properties.length && catalog.properties.every(p =>
-      p.type === 'ObjectProperty' && !p.computed && /^[a-f0-9]{16}$/.test(p.key.name ?? p.key.value))) {
-      for (const property of catalog.properties) {
-        const value = property.value.type === 'Identifier' ? bindings.get(property.value.name) : property.value;
-        if (value?.type === 'StringLiteral' || value?.type === 'TemplateLiteral' && value.expressions.length === 0) catalogStrings.add(value);
-      }
-    }
-  }
+  const catalogStrings = localeCatalog ? new Set(catalogNodes(ast).values()) : new Set();
   // Display maps are matched by exact content so they survive bundle offsets changing between versions.
   const approvedMaps = new Set(displayMaps.map(entries => JSON.stringify(entries)));
   const mapSizes = new Set(displayMaps.map(entries => entries.length));
@@ -134,6 +184,7 @@ export function candidates(source, literalAllowList = [], displayMaps = [], { lo
 export const chunkBase = file => file.split('/').pop().replace(/-[A-Za-z0-9_-]{8}\.js$/, '');
 export function translate(source, dictionary, literalAllowList = [], displayMaps = [], formatter = null, options = {}) {
   const edits = candidates(source, literalAllowList, displayMaps, options).filter(e => Object.hasOwn(dictionary, e.value));
+  if (options.nativeCatalogImport) edits.push(...nativeRuntimeEdits(source, options.nativeCatalogImport));
   if (formatter) {
     const ast = parser.parse(source, { sourceType: 'module' });
     const targets = ast.program.body.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === formatter.functionName);
@@ -172,8 +223,19 @@ export const isClientAsset = ({ path, entry }) => path.startsWith('apps/server/d
 export function localizeArchive(buffer, rules) {
   const { dict, literalOverrides, displayMaps, formatters, contextTranslations } = rules;
   const a = archive(buffer), replacements = new Map(), skipped = [];
-  let count = 0;
-  for (const item of a.entries.filter(isClientAsset)) {
+  let count = 0, nativeMessageCount = 0;
+  const clients = a.entries.filter(isClientAsset);
+  const nativeFile = base => clients.find(item => chunkBase(item.path) === base);
+  const english = nativeFile('en'), chinese = nativeFile('zh'), messages = nativeFile('messages');
+  let nativeCatalogImport;
+  if (english && chinese && messages && english.path.slice(0,english.path.lastIndexOf('/')) === chinese.path.slice(0,chinese.path.lastIndexOf('/')) && chinese.path.slice(0,chinese.path.lastIndexOf('/')) === messages.path.slice(0,messages.path.lastIndexOf('/'))) {
+    const en = catalogNodes(parser.parse(a.read(english.path).toString('utf8'),{sourceType:'module'}));
+    const zh = catalogNodes(parser.parse(a.read(chinese.path).toString('utf8'),{sourceType:'module'}));
+    const shared = [...en.keys()].filter(key => zh.has(key));
+    if (shared.length && shared.length === en.size && en.size === zh.size) nativeCatalogImport = './' + chinese.path.split('/').pop();
+    if (nativeCatalogImport) nativeMessageCount = shared.length;
+  }
+  for (const item of clients) {
     const base = chunkBase(item.path);
     try {
       const source = a.read(item.path).toString('utf8');
@@ -185,13 +247,14 @@ export function localizeArchive(buffer, rules) {
         return located ? [{ ...located, labels: spec.labels }] : [];
       });
       if (matches.length > 1) throw Error('显示名称函数存在多个匹配规则');
-      const t = translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [], displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en' });
+      const t = translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [], displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en', ...(item === messages && nativeCatalogImport ? {nativeCatalogImport} : {}) });
       if (t.edits.length) {
         replacements.set(item.path, Buffer.from(t.output));
         count += t.edits.length;
       }
     } catch (error) {
       skipped.push({ path: item.path, reason: error.message });
+      if (item === messages) nativeMessageCount = 0;
     }
   }
   if (!replacements.size) return { patched: null, fileCount: 0, count, skipped };
@@ -202,7 +265,7 @@ export function localizeArchive(buffer, rules) {
     const expected = replacements.get(path) ?? a.read(path);
     if (!verified.read(path).equals(expected)) throw Error('重建资源校验失败：' + path);
   }
-  return { patched, fileCount: replacements.size, count, skipped };
+  return { patched, fileCount: replacements.size, count, skipped, nativeMessageCount };
 }
 
 export const PATCH_MARKER = '__t3zhCommandLabels';

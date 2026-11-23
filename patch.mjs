@@ -113,6 +113,7 @@ try {
     if (!result.patched) throw Error('没有匹配到可翻译的界面文字，未做修改。');
     const patchedSha256 = sha(result.patched);
     console.log(`扫描完成：T3 Code ${version}，${result.fileCount} 个界面文件，${result.count} 处中文替换。未收录的文字保留英文。`);
+    if (result.nativeMessageCount) console.log(`已接入此构建的 ${result.nativeMessageCount} 条原生中文消息，支持动态插值和默认英语模式；此数量不计入上面的静态替换数。`);
     if (result.skipped.length) console.log(`另有 ${result.skipped.length} 个文件无法处理，已保持原样：` + result.skipped.map(s => path.basename(s.path)).join('、'));
     if (mode === 'apply') {
       ensureClosed(installDir);
@@ -124,7 +125,7 @@ try {
       const record = {
         status: 'prepared', version, commit, target,
         originalSha256: currentHash, patchedSha256, dictionarySha256, rulesSha256,
-        fileCount: result.fileCount, replacementCount: result.count, preparedAt: new Date().toISOString()
+        fileCount: result.fileCount, replacementCount: result.count, nativeMessageCount: result.nativeMessageCount || 0, preparedAt: new Date().toISOString()
       };
       atomicJson(stateFile, record);
       swap(result.patched, currentHash);
