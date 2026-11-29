@@ -32,13 +32,14 @@ const runtime=`
   function format(source,options={}){return source.replace(/\\{count\\}/g,String(options.count));}
   function translate(value,options={}){let meta=decode(value),opts=typeof meta?.$_source==='string'?meta:options,source=typeof meta?.$_source==='string'?meta.$_source:value,target=active===defaultLocale?undefined:cache.lookupTranslation(active,source,{...opts,$format:'ICU'});return typeof target==='string'?format(target,{...opts,$locale:active,$_fallback:source}):format(source,{...opts,$locale:defaultLocale});}
   function react({source:s,target:t,options:o,sourceLocale:l}){return t==null?format(s,o):format(t,{$_fallback:s,...o});}
-  export {translate,react};
+  export {translate,react,hash as messageHash};
 `;
 const rules={dict:{},literalOverrides:{},displayMaps:{},formatters:{},contextTranslations:{}};
 
-async function load(source, catalog=catalogZh) {
+async function load(source, catalog=catalogZh, runtimeUrl) {
   const url='data:text/javascript;base64,'+Buffer.from(catalog).toString('base64');
   source=source.replace(/(['"])\.\/zh-AbCd1234\.js\1/g,JSON.stringify(url));
+  if (runtimeUrl) source=source.replaceAll('"./messages-AbCd1234.js"',JSON.stringify(runtimeUrl));
   return import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 }
 
@@ -66,18 +67,54 @@ test('older builds without a native Chinese catalog keep existing behavior',()=>
   assert.deepEqual(result.skipped,[]);
 });
 
-test('incomplete native catalogs are not injected into the message runtime',()=>{
+test('partial catalogs translate each available message and use the dictionary before falling back',async()=>{
   const partial='const d={"1111111111111111":"新工作区"};export default d;';
-  const result=localizeArchive(asar({[messages]:runtime,[en]:catalogEn,[zh]:partial}),rules);
-  assert.equal(result.patched,null);
+  const moved=assets+'different-chunk-AbCd1234.js';
+  const result=localizeArchive(asar({[moved]:runtime,[en]:catalogEn,[zh]:partial}),{...rules,dict:{Open:'打开'}});
+  const module=await load(archive(result.patched).read(moved).toString(),partial);
+  assert.equal(result.nativeMessageCount,2);
+  assert.equal(module.translate('New workspace'),'新工作区');
+  assert.equal(module.translate('Files: {count}',{count:3}),'Files: 3');
+  assert.equal(module.translate({$_source:'Open',$_hash:'3333333333333333'}),'打开');
   assert.deepEqual(result.skipped,[]);
 });
 
-test('unrecognized native runtime is reported and never partially instrumented',()=>{
-  const incompatible=runtime.replace('lookupTranslation','renamedTranslation');
-  const result=localizeArchive(asar({[messages]:incompatible,[en]:catalogEn,[zh]:catalogZh}),rules);
-  assert.equal(result.patched,null);
-  assert.equal(result.skipped.length,1);
-  assert.equal(result.skipped[0].path,messages);
-  assert.match(result.skipped[0].reason,/原生消息函数结构不匹配/);
+test('unrecognized native runtime is reported while static translations still apply',()=>{
+  const incompatible=runtime.replace('lookupTranslation','renamedTranslation').replace('sourceLocale:l','locale:l');
+  const result=localizeArchive(asar({[messages]:incompatible+'export const label={title:"Open"};',[en]:catalogEn,[zh]:catalogZh}),
+    {...rules,dict:{Open:'打开'}});
+  const patched=archive(result.patched).read(messages).toString();
+  assert.match(patched,/title:"打开"/);
+  assert.doesNotMatch(patched,/__t3zhCommandLabelsNative/);
+  assert.equal(result.nativeWarnings[0].path,messages);
+  assert.match(result.nativeWarnings[0].reason,/原生消息函数结构不匹配/);
+});
+
+test('rich message lookup feeds the original renderer and leaves missing entries alone',async()=>{
+  const rich=assets+'moved-renderer-AbCd1234.js';
+  const catalog='export default {"4444444444444444":["打开 ",{"i":1}]};';
+  const renderer=`
+    import {messageHash} from "./messages-AbCd1234.js";
+    function snapshot() { return undefined; }
+    function render(props) { return props; }
+    export function component(source, options) {
+      const locale="en", shouldTranslate=false, children=[source],
+        target=snapshot({locale,message:source,options}),
+        result=render({taggedSourceChildren:children,targetJsxChildren:target,locale,shouldTranslate,hash:options.$_hash});
+      return result;
+    }`;
+  const result=localizeArchive(asar({[messages]:runtime,[zh]:catalog,[rich]:renderer}),rules);
+  assert.deepEqual(result.nativeWarnings,[]);
+  assert.equal(result.nativeRichTextCount,1);
+  const moduleUrl='data:text/javascript;base64,'+Buffer.from(runtime).toString('base64');
+  const module=await load(archive(result.patched).read(rich).toString(),catalog,moduleUrl);
+  const child={onClick(){}};
+  const localized=module.component(child,{$_hash:'4444444444444444'});
+  assert.deepEqual(localized.targetJsxChildren,['打开 ',{i:1}]);
+  assert.equal(localized.taggedSourceChildren[0],child);
+  assert.equal(localized.locale,'zh');
+  assert.equal(localized.shouldTranslate,true);
+  const unmatched=module.component(child,{$_hash:'missing'});
+  assert.equal(unmatched.shouldTranslate,false);
+  assert.equal(unmatched.locale,'en');
 });

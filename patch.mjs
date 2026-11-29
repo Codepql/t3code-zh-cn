@@ -110,10 +110,11 @@ try {
     // Never back up an already-patched archive as if it were the English original.
     if (original.includes(PATCH_MARKER)) throw Error('资源已含有中文补丁，但没有匹配的安装记录，未做修改。请重新安装 T3 Code 后再汉化。');
     const result = localizeArchive(original, rules);
+    for (const item of result.nativeWarnings) console.warn('原生消息规则跳过 ' + path.basename(item.path) + '：' + item.reason);
     if (!result.patched) throw Error('没有匹配到可翻译的界面文字，未做修改。');
     const patchedSha256 = sha(result.patched);
     console.log(`扫描完成：T3 Code ${version}，${result.fileCount} 个界面文件，${result.count} 处中文替换。未收录的文字保留英文。`);
-    if (result.nativeMessageCount) console.log(`已接入此构建的 ${result.nativeMessageCount} 条原生中文消息，支持动态插值和默认英语模式；此数量不计入上面的静态替换数。`);
+    if (result.nativeMessageCount || result.nativeRichTextCount) console.log(`已接入 ${result.nativeMessageCount} 条中文消息、${result.nativeRichTextCount} 条中文富文本，支持默认英语模式。`);
     if (result.skipped.length) console.log(`另有 ${result.skipped.length} 个文件无法处理，已保持原样：` + result.skipped.map(s => path.basename(s.path)).join('、'));
     if (mode === 'apply') {
       ensureClosed(installDir);

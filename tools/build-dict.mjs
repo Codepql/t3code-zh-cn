@@ -31,6 +31,8 @@ const rules = { dict, literalOverrides: json('literal-overrides.json'), displayM
 const raw = fs.readFileSync(serverPath), result = localizeArchive(raw, rules);
 console.log(`界面文件：${result.fileCount}，中文替换：${result.count}，无法处理：${result.skipped.length}`);
 if (result.nativeMessageCount) console.log(`原生中文消息：${result.nativeMessageCount}（在运行时按消息哈希翻译，不计入静态替换数）`);
+if (result.nativeRichTextCount) console.log(`原生中文富文本：${result.nativeRichTextCount}`);
+for (const s of result.nativeWarnings) console.log('  原生消息规则跳过 ' + s.path + '：' + s.reason);
 for (const s of result.skipped) console.log('  跳过 ' + s.path + '：' + s.reason);
 
 const a = archive(raw), missing = new Map(), bases = new Set();
@@ -39,6 +41,7 @@ for (const item of a.entries.filter(isClientAsset)) {
   bases.add(base);
   try {
     for (const c of candidates(source, rules.literalOverrides[base] || [], rules.displayMaps[base] || [], { localeCatalog: base === 'en' })) {
+      if (result.nativeCovered.get(item.path)?.has(c.start)) continue;
       if (!Object.hasOwn(dict, c.value) && !Object.hasOwn(rules.contextTranslations[base] || {}, c.value)) missing.set(c.value, base);
     }
   } catch { /* already reported above */ }

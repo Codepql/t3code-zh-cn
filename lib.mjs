@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { posix as path } from 'node:path';
 import parser from './vendor/babel-parser.cjs';
 
 export const sha = b => crypto.createHash('sha256').update(b).digest('hex');
@@ -51,8 +52,11 @@ export function rebuild(original, replacements) {
 }
 
 const uiKeys = new Set(['children', 'title', 'description', 'placeholder', 'label', 'tooltip', 'aria-label', 'aria-description', 'emptyMessage', 'loadingText', 'message', 'detail', 'heading', 'actionLabel', 'confirmLabel', 'triggerLabel', 'detailLabel', 'subtitle', 'buttonLabel', 'cancelLabel', 'submitLabel', 'emptyText', 'errorMessage', 'successMessage']);
-// Resolve the native message catalog without executing application code. Only
-// hashed keys and static strings (including top-level string aliases) qualify.
+// Resolve hashed catalog entries without executing application code.
+const isCatalogString = node => node?.type === 'StringLiteral' ||
+  node?.type === 'TemplateLiteral' && node.expressions.length === 0;
+const catalogText = node => node.type === 'StringLiteral' ? node.value : node.quasis[0].value.cooked;
+
 function catalogNodes(ast) {
   const bindings = new Map();
   for (const statement of ast.program.body) {
@@ -77,7 +81,7 @@ function catalogNodes(ast) {
   const nodes = new Map();
   for (const property of catalog.properties) {
     const value = property.value.type === 'Identifier' ? bindings.get(property.value.name) : property.value;
-    if (value?.type === 'StringLiteral' || value?.type === 'TemplateLiteral' && value.expressions.length === 0) nodes.set(property.key.name ?? property.key.value, value);
+    if (isCatalogString(value) || value?.type === 'ArrayExpression') nodes.set(property.key.name ?? property.key.value, value);
   }
   return nodes;
 }
@@ -92,11 +96,13 @@ function walkAst(node, fn) {
   }
 }
 
-// 0.1.11 centralizes UI messages here. Keep source messages, hashes, variable
-// values and account preferences intact; choose Chinese only at display time.
-function nativeRuntimeEdits(source, catalogImport) {
+const moduleFunctions = ast => ast.program.body.map(node =>
+  node.type === 'ExportNamedDeclaration' ? node.declaration : node).filter(node => node?.type === 'FunctionDeclaration');
+
+// Keep source messages and hashes intact. Choose Chinese at display time.
+function nativeRuntime(source, catalogImport, fallback) {
   const ast = parser.parse(source, {sourceType:'module'});
-  const functions = ast.program.body.filter(n => n.type === 'FunctionDeclaration');
+  const functions = moduleFunctions(ast);
   const plain = functions.filter(fn => {
     let match = false;
     walkAst(fn.body, n => { if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.property.name === 'lookupTranslation') match = true; });
@@ -110,24 +116,85 @@ function nativeRuntimeEdits(source, catalogImport) {
     const properties = n.arguments[1].properties;
     if (properties.some(p => p.type === 'SpreadElement') && properties.some(p => (p.key?.name ?? p.key?.value) === '$format' && (p.value?.value === 'ICU' || p.value?.quasis?.[0]?.value.cooked === 'ICU'))) hashes.add(n.callee.name);
   });
-  if (plain.length !== 1 || react.length !== 1 || hashes.size !== 1) throw Error('原生消息函数结构不匹配，未修改消息运行时');
-  const fn = plain[0], value = fn.params[0].name, options = fn.params[1].left.name;
-  const decoders = fn.body.body.filter(n => n.type === 'VariableDeclaration').flatMap(n => n.declarations).filter(n =>
-    n.init?.type === 'CallExpression' && n.init.callee.type === 'Identifier' && n.init.arguments.length === 1 && n.init.arguments[0].name === value);
-  const returnNode = fn.body.body.find(n => n.type === 'ReturnStatement')?.argument;
-  const reactReturn = react[0].body.body.find(n => n.type === 'ReturnStatement')?.argument;
-  if (decoders.length !== 1 || returnNode?.type !== 'ConditionalExpression' || returnNode.consequent?.callee?.type !== 'Identifier' ||
-    returnNode.consequent.callee.name !== returnNode.alternate?.callee?.name || reactReturn?.type !== 'ConditionalExpression' || reactReturn.alternate?.callee?.type !== 'Identifier') throw Error('原生消息格式化函数不匹配');
-  const decode = decoders[0].init.callee.name, format = returnNode.consequent.callee.name, hash = [...hashes][0];
+  if (hashes.size !== 1) throw Error('原生消息函数结构不匹配，未定位消息哈希函数');
+  const hash = [...hashes][0];
   const prefix = '__t3zhCommandLabelsNative';
   if (source.includes(prefix)) throw Error('消息运行时已含有中文补丁');
   const catalog = prefix + 'Catalog', lookup = prefix + 'Lookup';
+  const fallbackName = prefix + 'Fallback';
   const initialization = 'import ' + catalog + ' from ' + JSON.stringify(catalogImport) + ';\n' +
-    'function ' + lookup + '(source,options={}){if(typeof source!=="string")return;try{const key=' + hash + '(source,{$format:"ICU",...options});return Object.prototype.hasOwnProperty.call(' + catalog + ',key)&&typeof ' + catalog + '[key]==="string"?' + catalog + '[key]:undefined;}catch{return;}}\n';
-  const plainCode = 'const ' + prefix + 'Meta=' + decode + '(' + value + '),' + prefix + 'Options=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta:' + options + ',' + prefix + 'Source=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta.$_source:' + value + ',' + prefix + 'Text=' + lookup + '(' + prefix + 'Source,' + prefix + 'Options);if(' + prefix + 'Text!==undefined)return ' + format + '(' + prefix + 'Text,{...' + prefix + 'Options,$locale:"zh",$_fallback:' + prefix + 'Source});';
-  const fields = Object.fromEntries(react[0].params[0].properties.map(p => [p.key.name,p.value.name]));
-  const reactCode = 'const ' + prefix + 'Text=' + lookup + '(' + fields.source + ',' + fields.options + ');if(' + prefix + 'Text!==undefined)return ' + reactReturn.alternate.callee.name + '(' + prefix + 'Text,{...' + fields.options + ',$locale:"zh",$_fallback:' + fields.source + '});';
-  return [{start:0,end:0,replacement:initialization},{start:fn.body.start+1,end:fn.body.start+1,replacement:plainCode},{start:react[0].body.start+1,end:react[0].body.start+1,replacement:reactCode}];
+    'const ' + fallbackName + '=' + JSON.stringify(fallback) + ';\n' +
+    'function ' + lookup + '(source,options={}){if(typeof source!=="string")return;try{const key=' + hash + '(source,{$format:"ICU",...options});' +
+    'if(Object.hasOwn(' + fallbackName + ',key))return ' + fallbackName + '[key];' +
+    'if(Object.hasOwn(' + catalog + ',key)&&typeof ' + catalog + '[key]==="string")return ' + catalog + '[key];}catch{return;}}\n';
+  const edits = [{ start: 0, end: 0, replacement: initialization }];
+  const add = (fn, code) => edits.push({ start: fn.body.start + 1, end: fn.body.start + 1, replacement: code });
+  if (plain.length === 1) {
+    const [fn] = plain, value = fn.params[0].name, options = fn.params[1].left.name;
+    const decoders = fn.body.body.filter(n => n.type === 'VariableDeclaration').flatMap(n => n.declarations).filter(n =>
+      n.init?.type === 'CallExpression' && n.init.callee.type === 'Identifier' && n.init.arguments.length === 1 && n.init.arguments[0].name === value);
+    const result = fn.body.body.find(n => n.type === 'ReturnStatement')?.argument;
+    const format = result?.consequent?.callee;
+    if (decoders.length === 1 && result?.type === 'ConditionalExpression' && format?.type === 'Identifier' && format.name === result.alternate?.callee?.name) {
+      const decode = decoders[0].init.callee.name;
+      add(fn, 'const ' + prefix + 'Meta=' + decode + '(' + value + '),' + prefix + 'Options=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta:' + options + ',' + prefix + 'Source=typeof ' + prefix + 'Meta?.$_source==="string"?' + prefix + 'Meta.$_source:' + value + ',' + prefix + 'Text=' + lookup + '(' + prefix + 'Source,' + prefix + 'Options);if(' + prefix + 'Text!==undefined)return ' + format.name + '(' + prefix + 'Text,{...' + prefix + 'Options,$locale:"zh",$_fallback:' + prefix + 'Source});');
+    }
+  }
+  if (react.length === 1) {
+    const [fn] = react;
+    const result = fn.body.body.find(n => n.type === 'ReturnStatement')?.argument;
+    const format = result?.alternate?.callee;
+    if (result?.type === 'ConditionalExpression' && format?.type === 'Identifier') {
+      const fields = Object.fromEntries(fn.params[0].properties.filter(p => p.type === 'ObjectProperty').map(p => [p.key.name, p.value.name]));
+      add(fn, 'const ' + prefix + 'Text=' + lookup + '(' + fields.source + ',' + fields.options + ');if(' + prefix + 'Text!==undefined)return ' + format.name + '(' + prefix + 'Text,{...' + fields.options + ',$locale:"zh",$_fallback:' + fields.source + '});');
+    }
+  }
+  if (edits.length === 1) throw Error('原生消息函数结构不匹配，未定位格式化入口');
+  const hashExport = ast.program.body.filter(n => n.type === 'ExportNamedDeclaration')
+    .flatMap(n => n.specifiers)
+    .find(n => n.local?.name === hash)?.exported;
+  return { edits, hashExport: hashExport?.name ?? hashExport?.value };
+}
+
+// Reuse the app's JSX renderer and its hash function so interpolated elements
+// and event handlers still come from the original React children.
+function nativeRichTextEdits(source, runtimeImport, hashExport, catalogImport, fallback) {
+  const ast = parser.parse(source, { sourceType: 'module' });
+  const matches = [];
+  const fields = node => Object.fromEntries(node.properties.filter(p => p.type === 'ObjectProperty' && !p.computed)
+    .map(p => [p.key.name ?? p.key.value, p.value]));
+  for (const fn of moduleFunctions(ast)) {
+    const declarations = fn.body.body.filter(n => n.type === 'VariableDeclaration').flatMap(n => n.declarations);
+    for (const { init } of declarations) {
+      const render = init?.type === 'CallExpression' && init.arguments[0];
+      if (render?.type !== 'ObjectExpression') continue;
+      const { taggedSourceChildren, targetJsxChildren, locale, shouldTranslate, hash } = fields(render);
+      if (![taggedSourceChildren, targetJsxChildren, locale, shouldTranslate].every(n => n?.type === 'Identifier') ||
+          hash?.type !== 'MemberExpression' || hash.property.name !== '$_hash') continue;
+      const target = declarations.find(n => n.id.name === targetJsxChildren.name)?.init;
+      const request = target?.type === 'CallExpression' && target.arguments[0];
+      if (request?.type !== 'ObjectExpression') continue;
+      const { message, options, locale: requestLocale } = fields(request);
+      if (message?.type === 'Identifier' && options?.name === hash.object.name && requestLocale?.name === locale.name) {
+        matches.push({ render, message, options });
+      }
+    }
+  }
+  if (matches.length !== 1) throw Error('原生富文本渲染结构不匹配');
+  const { render, message, options } = matches[0];
+  const prefix = PATCH_MARKER + 'Rich';
+  const initialization = 'import ' + prefix + 'Catalog from ' + JSON.stringify(catalogImport) + ';\n' +
+    'import {' + JSON.stringify(hashExport) + ' as ' + prefix + 'Hash} from ' + JSON.stringify(runtimeImport) + ';\n' +
+    'const ' + prefix + 'Fallback=' + JSON.stringify(fallback) + ';\n' +
+    'function ' + prefix + '(props,source,options){try{const key=options.$_hash??' + prefix + 'Hash(source,options);' +
+    'const target=Object.hasOwn(' + prefix + 'Fallback,key)?' + prefix + 'Fallback[key]:' + prefix + 'Catalog[key];' +
+    'if(typeof target==="string"||Array.isArray(target))return {...props,targetJsxChildren:target,locale:"zh",shouldTranslate:true};' +
+    '}catch{}return props;}\n';
+  return [
+    { start: 0, end: 0, replacement: initialization },
+    { start: render.start, end: render.start, replacement: prefix + '(' },
+    { start: render.end, end: render.end, replacement: ',' + message.name + ',' + options.name + ')' },
+  ];
 }
 
 export function candidates(source, literalAllowList = [], displayMaps = [], { localeCatalog = false } = {}) {
@@ -184,7 +251,7 @@ export function candidates(source, literalAllowList = [], displayMaps = [], { lo
 export const chunkBase = file => file.split('/').pop().replace(/-[A-Za-z0-9_-]{8}\.js$/, '');
 export function translate(source, dictionary, literalAllowList = [], displayMaps = [], formatter = null, options = {}) {
   const edits = candidates(source, literalAllowList, displayMaps, options).filter(e => Object.hasOwn(dictionary, e.value));
-  if (options.nativeCatalogImport) edits.push(...nativeRuntimeEdits(source, options.nativeCatalogImport));
+  if (options.nativeEdits) edits.push(...options.nativeEdits);
   if (formatter) {
     const ast = parser.parse(source, { sourceType: 'module' });
     const targets = ast.program.body.filter(n => n.type === 'FunctionDeclaration' && n.id?.name === formatter.functionName);
@@ -194,7 +261,7 @@ export function translate(source, dictionary, literalAllowList = [], displayMaps
     edits.push({ start: pos, end: pos, replacement: prefix });
   }
   let output = source;
-  for (const e of edits.toSorted((a, b) => b.start - a.start)) {
+  for (const e of edits.slice().sort((a, b) => b.start - a.start)) {
     let replacement = e.replacement ?? JSON.stringify(dictionary[e.value]);
     if (e.expressions) {
       const pieces = dictionary[e.value].split(/\$\{(\d+)\}/g);
@@ -223,17 +290,64 @@ export const isClientAsset = ({ path, entry }) => path.startsWith('apps/server/d
 export function localizeArchive(buffer, rules) {
   const { dict, literalOverrides, displayMaps, formatters, contextTranslations } = rules;
   const a = archive(buffer), replacements = new Map(), skipped = [];
-  let count = 0, nativeMessageCount = 0;
+  let count = 0, nativeMessageCount = 0, nativeRichTextCount = 0;
   const clients = a.entries.filter(isClientAsset);
-  const nativeFile = base => clients.find(item => chunkBase(item.path) === base);
-  const english = nativeFile('en'), chinese = nativeFile('zh'), messages = nativeFile('messages');
-  let nativeCatalogImport;
-  if (english && chinese && messages && english.path.slice(0,english.path.lastIndexOf('/')) === chinese.path.slice(0,chinese.path.lastIndexOf('/')) && chinese.path.slice(0,chinese.path.lastIndexOf('/')) === messages.path.slice(0,messages.path.lastIndexOf('/'))) {
-    const en = catalogNodes(parser.parse(a.read(english.path).toString('utf8'),{sourceType:'module'}));
-    const zh = catalogNodes(parser.parse(a.read(chinese.path).toString('utf8'),{sourceType:'module'}));
-    const shared = [...en.keys()].filter(key => zh.has(key));
-    if (shared.length && shared.length === en.size && en.size === zh.size) nativeCatalogImport = './' + chinese.path.split('/').pop();
-    if (nativeCatalogImport) nativeMessageCount = shared.length;
+  const nativeWarnings = [], nativeEdits = new Map(), nativeCovered = new Map();
+  const catalogItems = clients.filter(item => ['zh', 'zh-CN', 'zh-Hans'].includes(chunkBase(item.path)));
+  const reportNative = (item, error) => nativeWarnings.push({ path: item.path, reason: error.message });
+  for (const chinese of catalogItems) {
+    const directory = path.dirname(chinese.path);
+    const siblings = clients.filter(item => path.dirname(item.path) === directory);
+    const catalogImport = './' + path.basename(chinese.path);
+    const parseCatalog = item => catalogNodes(parser.parse(a.read(item.path).toString('utf8'), { sourceType: 'module' }));
+    let zh;
+    try { zh = parseCatalog(chinese); }
+    catch (error) { reportNative(chinese, error); continue; }
+    if (!zh.size) continue;
+
+    const english = siblings.find(item => chunkBase(item.path) === 'en');
+    const fallback = {}, covered = new Set();
+    const contextual = contextTranslations.en ?? {};
+    if (english) {
+      try {
+        for (const [key, node] of parseCatalog(english)) {
+          if (!isCatalogString(node)) continue;
+          const source = catalogText(node), target = zh.get(key);
+          const translation = Object.hasOwn(contextual, source) ? contextual[source] : Object.hasOwn(dict, source) ? dict[source] : undefined;
+          if (typeof translation === 'string' && translation && !/[{}]/.test(translation) && !/[{}]/.test(source) &&
+              (!target || isCatalogString(target) && catalogText(target) === source)) fallback[key] = translation;
+          if (Object.hasOwn(fallback, key) || isCatalogString(target) && catalogText(target) !== source) covered.add(node.start);
+        }
+      } catch (error) { reportNative(english, error); }
+    }
+
+    const messages = siblings.find(item => chunkBase(item.path) === 'messages');
+    const runtimeCandidates = messages ? [messages] : siblings.filter(item => {
+      const source = a.read(item.path);
+      return source.includes('lookupTranslation') && source.includes('$_source') && source.includes('sourceLocale');
+    });
+    const runtimes = [];
+    for (const item of runtimeCandidates) {
+      try { runtimes.push({ item, ...nativeRuntime(a.read(item.path).toString('utf8'), catalogImport, fallback) }); }
+      catch (error) { if (item === messages) reportNative(item, error); }
+    }
+    if (runtimes.length !== 1) continue;
+    const [{ item, edits, hashExport }] = runtimes;
+    const stringCount = [...zh.values()].filter(isCatalogString).length +
+      Object.keys(fallback).filter(key => !zh.has(key)).length;
+    nativeEdits.set(item.path, { edits, stringCount, english, covered });
+
+    const richCount = [...zh.values()].filter(node => node.type === 'ArrayExpression').length;
+    if (!hashExport) continue;
+    const runtimeImport = './' + path.basename(item.path);
+    for (const candidate of siblings) {
+      const source = a.read(candidate.path);
+      if (!source.includes(runtimeImport) || !source.includes('targetJsxChildren') || !source.includes('shouldTranslate')) continue;
+      try {
+        const edits = nativeRichTextEdits(source.toString('utf8'), runtimeImport, hashExport, catalogImport, fallback);
+        nativeEdits.set(candidate.path, { edits, richCount });
+      } catch (error) { reportNative(candidate, error); }
+    }
   }
   for (const item of clients) {
     const base = chunkBase(item.path);
@@ -247,17 +361,31 @@ export function localizeArchive(buffer, rules) {
         return located ? [{ ...located, labels: spec.labels }] : [];
       });
       if (matches.length > 1) throw Error('显示名称函数存在多个匹配规则');
-      const t = translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [], displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en', ...(item === messages && nativeCatalogImport ? {nativeCatalogImport} : {}) });
+      const native = nativeEdits.get(item.path);
+      const applyEdits = edits => translate(source, { ...dict, ...contextTranslations[base] }, literalOverrides[base] || [],
+        displayMaps[base] || [], matches[0] || null, { localeCatalog: base === 'en', nativeEdits: edits });
+      let t;
+      try { t = applyEdits(native?.edits); }
+      catch (error) {
+        if (!native) throw error;
+        reportNative(item, error);
+        t = applyEdits();
+      }
+      if (native && t.edits.includes(native.edits[0])) {
+        nativeMessageCount += native.stringCount ?? 0;
+        nativeRichTextCount = Math.max(nativeRichTextCount, native.richCount ?? 0);
+        if (native.english) nativeCovered.set(native.english.path, native.covered);
+      }
       if (t.edits.length) {
         replacements.set(item.path, Buffer.from(t.output));
         count += t.edits.length;
       }
     } catch (error) {
       skipped.push({ path: item.path, reason: error.message });
-      if (item === messages) nativeMessageCount = 0;
     }
   }
-  if (!replacements.size) return { patched: null, fileCount: 0, count, skipped };
+  const stats = { fileCount: replacements.size, count, skipped, nativeWarnings, nativeMessageCount, nativeRichTextCount, nativeCovered };
+  if (!replacements.size) return { patched: null, ...stats };
   const patched = rebuild(buffer, replacements), verified = archive(patched);
   // Every other packed resource must be byte-for-byte identical.
   for (const { path, entry } of a.entries) {
@@ -265,7 +393,7 @@ export function localizeArchive(buffer, rules) {
     const expected = replacements.get(path) ?? a.read(path);
     if (!verified.read(path).equals(expected)) throw Error('重建资源校验失败：' + path);
   }
-  return { patched, fileCount: replacements.size, count, skipped, nativeMessageCount };
+  return { patched, ...stats };
 }
 
 export const PATCH_MARKER = '__t3zhCommandLabels';
