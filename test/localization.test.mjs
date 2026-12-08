@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import test from 'node:test';
-import { archive, localizeArchive, translate } from '../lib.mjs';
+import { archive, localizeArchive, translate } from '../src/core/lib.mjs';
 
-const read = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8');
+const read = name => fs.readFileSync(new URL('../data/' + name, import.meta.url), 'utf8');
 const dict = JSON.parse(read('zh-CN.json'));
 const overrides = JSON.parse(read('literal-overrides.json'));
 const rules = {

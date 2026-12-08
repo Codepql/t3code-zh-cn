@@ -3,6 +3,7 @@ set -eu
 MODE="${1:-status}"
 INSTALL_DIR="${2:-}"
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 INSTALL_DIR="${INSTALL_DIR:-${T3ZH_INSTALL_DIR:-}}"
 if [ "$MODE" = enhance ]; then
   if ! command -v node >/dev/null 2>&1; then
@@ -10,9 +11,9 @@ if [ "$MODE" = enhance ]; then
     exit 1
   fi
   if [ -n "$INSTALL_DIR" ]; then
-    exec node "$SCRIPT_DIR/bin/t3code-zh-CN.mjs" enhance --install-dir "$INSTALL_DIR"
+    exec node "$REPO_ROOT/bin/t3code-zh-CN.mjs" enhance --install-dir "$INSTALL_DIR"
   fi
-  exec node "$SCRIPT_DIR/bin/t3code-zh-CN.mjs" enhance
+  exec node "$REPO_ROOT/bin/t3code-zh-CN.mjs" enhance
 fi
 if [ "$(uname -s)" = Darwin ]; then
   if [ -z "$INSTALL_DIR" ]; then
@@ -25,7 +26,7 @@ if [ "$(uname -s)" = Darwin ]; then
   fi
   if [ -n "$INSTALL_DIR" ] && [ -x "$INSTALL_DIR/MacOS/T3 Code" ]; then
     export ELECTRON_RUN_AS_NODE=1
-    exec "$INSTALL_DIR/MacOS/T3 Code" "$SCRIPT_DIR/patch.mjs" "$MODE" "$INSTALL_DIR"
+    exec "$INSTALL_DIR/MacOS/T3 Code" "$REPO_ROOT/src/core/patch.mjs" "$MODE" "$INSTALL_DIR"
   fi
 fi
 if ! command -v node >/dev/null 2>&1; then
@@ -33,6 +34,6 @@ if ! command -v node >/dev/null 2>&1; then
   exit 1
 fi
 if [ -n "$INSTALL_DIR" ]; then
-  exec node "$SCRIPT_DIR/patch.mjs" "$MODE" "$INSTALL_DIR"
+  exec node "$REPO_ROOT/src/core/patch.mjs" "$MODE" "$INSTALL_DIR"
 fi
-exec node "$SCRIPT_DIR/patch.mjs" "$MODE"
+exec node "$REPO_ROOT/src/core/patch.mjs" "$MODE"

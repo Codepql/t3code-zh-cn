@@ -2,17 +2,17 @@ import { spawn } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
-import { appExecutable, detectInstallDir, resourcesDir } from './platform.mjs';
-import { archive, settingsCatalog } from './lib.mjs';
-import { mountOverlay } from './enhance-overlay.mjs';
-import { readSessionUsage } from './enhance-session-data.mjs';
-import { mountSessionDashboard } from './enhance-session-view.mjs';
-import { readCompletedTurn, readReplyUsage, readTurnHistory } from './enhance-turn-data.mjs';
-import { mountReplyUsage } from './enhance-turn-view.mjs';
-import { readAgentActivity } from './enhance-agent-data.mjs';
-import { createTaskBoard, readTaskRows } from './enhance-task-data.mjs';
-import { aggregateInsights, createInsightsBoard, readUsageSummary } from './enhance-insights-data.mjs';
-import { providerSettingsText } from './enhance-provider-text.mjs';
+import { appExecutable, detectInstallDir, resourcesDir } from '../core/platform.mjs';
+import { archive, settingsCatalog } from '../core/lib.mjs';
+import { mountOverlay } from './overlay.mjs';
+import { readSessionUsage } from './session-data.mjs';
+import { mountSessionDashboard } from './session-view.mjs';
+import { readCompletedTurn, readReplyUsage, readTurnHistory } from './turn-data.mjs';
+import { mountReplyUsage } from './turn-view.mjs';
+import { readAgentActivity } from './agent-data.mjs';
+import { createTaskBoard, readTaskRows } from './task-data.mjs';
+import { aggregateInsights, createInsightsBoard, readUsageSummary } from './insights-data.mjs';
+import { providerSettingsText } from './provider-text.mjs';
 
 const overlayKey = 't3code-enhance-overlay';
 
@@ -102,7 +102,7 @@ export async function launchEnhance(explicitInstallDir) {
   if (typeof WebSocket !== 'function') throw Error('桌面增强需要 Node.js 22 或更新版本。');
   const installDir = detectInstallDir(explicitInstallDir);
   if (!installDir) throw Error('未找到 T3 Code，请使用 --install-dir 指定安装目录。');
-  const dictionary = JSON.parse(await readFile(new URL('./zh-CN.json', import.meta.url), 'utf8'));
+  const dictionary = JSON.parse(await readFile(new URL('../../data/zh-CN.json', import.meta.url), 'utf8'));
   let resources = null;
   try { resources = await readFile(path.join(resourcesDir(installDir), 'server.asar')); } catch { /* fallback */ }
   const isMounted = `window[${JSON.stringify(overlayKey)}]?.isConnected() === true`;

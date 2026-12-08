@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readReplyUsage, readTurnHistory } from '../enhance-turn-data.mjs';
+import { readReplyUsage, readTurnHistory } from '../src/enhance/turn-data.mjs';
 
 function fixture() {
   const message = { id: 'message-1', role: 'assistant', streaming: false };

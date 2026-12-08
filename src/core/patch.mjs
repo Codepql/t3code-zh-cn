@@ -2,14 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { archive, localizeArchive, PATCH_MARKER, sha } from './lib.mjs';
-import { buildEnhanceExpression } from './enhance.mjs';
+import { buildEnhanceExpression } from '../enhance/index.mjs';
 import { detectInstallDir, ensureClosed, resourcesDir, signatureWarning } from './platform.mjs';
 
 // Electron normally exposes .asar paths as virtual directories. We must read
 // and atomically replace the raw archive file, just as standalone Node does.
 if (process.versions.electron) process.noAsar = true;
 
-const home = path.dirname(fileURLToPath(import.meta.url));
+const home = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 let mode = process.argv[2] || 'status';
 const installDir = detectInstallDir(process.argv[3]);
 if (!installDir) throw Error('未找到 T3 Code 安装目录，请使用 --install-dir <安装目录>（直接运行 patch.mjs 时传入第 3 个参数），或设置 T3ZH_INSTALL_DIR。');
@@ -17,7 +17,7 @@ const resources = resourcesDir(installDir);
 const target = path.join(resources, 'server.asar');
 const dataRoot = path.resolve(process.env.T3ZH_DATA_DIR || home);
 const stateFile = path.join(dataRoot, 'state.json');
-const load = name => JSON.parse(fs.readFileSync(path.join(home, name), 'utf8'));
+const load = name => JSON.parse(fs.readFileSync(path.join(home, 'data', name), 'utf8'));
 const rules = {
   dict: load('zh-CN.json'),
   literalOverrides: load('literal-overrides.json'),
@@ -27,13 +27,13 @@ const rules = {
 };
 const dictionarySha256 = sha(Buffer.from(JSON.stringify(rules.dict)));
 const enhanceFiles = [
-  'enhance.mjs', 'enhance-overlay.mjs', 'enhance-session-data.mjs', 'enhance-session-view.mjs',
-  'enhance-turn-data.mjs', 'enhance-turn-view.mjs', 'enhance-agent-data.mjs',
-  'enhance-task-data.mjs', 'enhance-insights-data.mjs', 'enhance-provider-text.mjs',
+  'index.mjs', 'overlay.mjs', 'session-data.mjs', 'session-view.mjs',
+  'turn-data.mjs', 'turn-view.mjs', 'agent-data.mjs',
+  'task-data.mjs', 'insights-data.mjs', 'provider-text.mjs',
 ];
 const rulesSha256 = sha(Buffer.concat([
-  fs.readFileSync(path.join(home, 'lib.mjs')),
-  ...enhanceFiles.map(name => fs.readFileSync(path.join(home, name))),
+  fs.readFileSync(path.join(home, 'src', 'core', 'lib.mjs')),
+  ...enhanceFiles.map(name => fs.readFileSync(path.join(home, 'src', 'enhance', name))),
   Buffer.from(JSON.stringify(rules.literalOverrides)), Buffer.from(JSON.stringify(rules.displayMaps)), Buffer.from(JSON.stringify(rules.formatters)), Buffer.from(JSON.stringify(rules.contextTranslations))
 ]));
 const readState = () => fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : null;

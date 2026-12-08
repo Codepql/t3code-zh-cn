@@ -20,7 +20,7 @@ const installDir = options.get('--install-dir');
 const home = process.env.T3ZH_HOME || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 if (command === 'enhance') {
   try {
-    const { launchEnhance } = await import(pathToFileURL(path.join(home, 'enhance.mjs')));
+    const { launchEnhance } = await import(pathToFileURL(path.join(home, 'src', 'enhance', 'index.mjs')));
     await launchEnhance(installDir);
   } catch (error) {
     console.error('操作停止：' + error.message);
@@ -31,9 +31,9 @@ if (command === 'enhance') {
   process.env.T3ZH_DATA_DIR = path.resolve(options.get('--data-dir') || process.env.T3ZH_DATA_DIR || defaultData);
   process.env.T3ZH_CLI = '1';
   if (installDir) process.env.T3ZH_INSTALL_DIR = path.resolve(installDir);
-  process.argv = [process.argv[0], path.join(home, 'patch.mjs'), command, ...(installDir ? [path.resolve(installDir)] : [])];
+  process.argv = [process.argv[0], path.join(home, 'src', 'core', 'patch.mjs'), command, ...(installDir ? [path.resolve(installDir)] : [])];
   try {
-    await import(pathToFileURL(path.join(home, 'patch.mjs')));
+    await import(pathToFileURL(path.join(home, 'src', 'core', 'patch.mjs')));
   } catch (error) {
     console.error('操作停止：' + error.message);
     process.exitCode = 1;

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { posix as path } from 'node:path';
-import parser from './vendor/babel-parser.cjs';
+import parser from '../../vendor/babel-parser.cjs';
 
 export const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 export function archive(buffer) {

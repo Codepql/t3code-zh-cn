@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { aggregateInsights, createInsightsBoard, readUsageSummary } from '../enhance-insights-data.mjs';
+import { aggregateInsights, createInsightsBoard, readUsageSummary } from '../src/enhance/insights-data.mjs';
 
 test('readUsageSummary parses buckets and handles loading/failure states', () => {
   assert.deepEqual(readUsageSummary({ _tag: 'Failure' }), { state: 'unavailable' });

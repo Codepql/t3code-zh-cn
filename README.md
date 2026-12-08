@@ -11,6 +11,10 @@
 
 一键安装 / 点原版图标直接可用 / 一键还原 / 5 视图 Bento 监控面板 / 极简输入胶囊
 
+<br /><br />
+
+![T3 Code 增强仪表盘与实时汉化效果预览](https://raw.githubusercontent.com/Codepql/t3code-zh-cn/main/docs/preview.png)
+
 </div>
 
 ---
@@ -89,7 +93,6 @@ npx t3code-zh-cn@latest status
 - **回复下方 Token 微胶囊**：每条助手回复下方显示本轮输入、缓存读取（含命中率）与输出 Token。
 - **实时汉化开关**：仪表盘顶栏与设置弹窗右下角均保留「汉化」开关，可补充设置页说明文案。
 
-![alt text](image.png)
 ---
 
 ## 常见问题

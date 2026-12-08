@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { providerSettingsText } from '../enhance-provider-text.mjs';
+import { providerSettingsText } from '../src/enhance/provider-text.mjs';
 
 test('provider status phrases keep environment, account and plan names', () => {
   assert.equal(providerSettingsText('Authenticated · ChatGPT Plus Subscription'), '已登录 · ChatGPT Plus 订阅');

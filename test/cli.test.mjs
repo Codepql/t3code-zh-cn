@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { sha } from '../lib.mjs';
+import { sha } from '../src/core/lib.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const cli = path.join(root, 'bin', 't3code-zh-CN.mjs');
@@ -54,18 +54,21 @@ test('npm CLI lifecycle keeps backups outside tool files and restores across too
   const tool = path.join(temp, 'tool'), install = path.join(temp, 'app');
   const data = path.join(temp, 'persistent-data');
   fs.mkdirSync(path.join(tool, 'vendor'), { recursive: true });
+  fs.mkdirSync(path.join(tool, 'src', 'core'), { recursive: true });
+  fs.mkdirSync(path.join(tool, 'src', 'enhance'), { recursive: true });
+  fs.mkdirSync(path.join(tool, 'data'), { recursive: true });
   fs.mkdirSync(path.join(install, 'resources'), { recursive: true });
   const shipped = [
-    'patch.mjs', 'lib.mjs', 'vendor/babel-parser.cjs',
-    'enhance.mjs', 'enhance-overlay.mjs', 'enhance-session-data.mjs', 'enhance-session-view.mjs',
-    'enhance-turn-data.mjs', 'enhance-turn-view.mjs', 'enhance-agent-data.mjs',
-    'enhance-task-data.mjs', 'enhance-insights-data.mjs', 'enhance-provider-text.mjs',
+    'src/core/patch.mjs', 'src/core/lib.mjs', 'vendor/babel-parser.cjs',
+    'src/enhance/index.mjs', 'src/enhance/overlay.mjs', 'src/enhance/session-data.mjs', 'src/enhance/session-view.mjs',
+    'src/enhance/turn-data.mjs', 'src/enhance/turn-view.mjs', 'src/enhance/agent-data.mjs',
+    'src/enhance/task-data.mjs', 'src/enhance/insights-data.mjs', 'src/enhance/provider-text.mjs',
   ];
   for (const file of shipped) {
     fs.copyFileSync(path.join(root, file), path.join(tool, file));
   }
   // Fixture isolates archive/backup behavior from OS process enumeration.
-  fs.writeFileSync(path.join(tool, 'platform.mjs'), `
+  fs.writeFileSync(path.join(tool, 'src', 'core', 'platform.mjs'), `
     import path from 'node:path';
     export const detectInstallDir = value => value;
     export const resourcesDir = value => path.join(value, 'resources');
@@ -82,7 +85,7 @@ test('npm CLI lifecycle keeps backups outside tool files and restores across too
     'untouched.txt': 'keep me',
   });
   const target = path.join(install, 'resources', 'server.asar');
-  const json = (name, value) => fs.writeFileSync(path.join(tool, name), JSON.stringify(value));
+  const json = (name, value) => fs.writeFileSync(path.join(tool, 'data', name), JSON.stringify(value));
   json('zh-CN.json', { Hello: '你好' });
   for (const file of ['context-translations.json', 'literal-overrides.json', 'display-maps.json', 'formatter-labels.json']) json(file, {});
   fs.writeFileSync(target, original);
@@ -130,15 +133,18 @@ test('any T3 Code build is localized: known text translated, unknown text kept i
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const tool = path.join(temp, 'tool'), install = path.join(temp, 'app'), data = path.join(temp, 'data');
   fs.mkdirSync(path.join(tool, 'vendor'), { recursive: true });
+  fs.mkdirSync(path.join(tool, 'src', 'core'), { recursive: true });
+  fs.mkdirSync(path.join(tool, 'src', 'enhance'), { recursive: true });
+  fs.mkdirSync(path.join(tool, 'data'), { recursive: true });
   fs.mkdirSync(path.join(install, 'resources'), { recursive: true });
   const shipped = [
-    'patch.mjs', 'lib.mjs', 'vendor/babel-parser.cjs',
-    'enhance.mjs', 'enhance-overlay.mjs', 'enhance-session-data.mjs', 'enhance-session-view.mjs',
-    'enhance-turn-data.mjs', 'enhance-turn-view.mjs', 'enhance-agent-data.mjs',
-    'enhance-task-data.mjs', 'enhance-insights-data.mjs', 'enhance-provider-text.mjs',
+    'src/core/patch.mjs', 'src/core/lib.mjs', 'vendor/babel-parser.cjs',
+    'src/enhance/index.mjs', 'src/enhance/overlay.mjs', 'src/enhance/session-data.mjs', 'src/enhance/session-view.mjs',
+    'src/enhance/turn-data.mjs', 'src/enhance/turn-view.mjs', 'src/enhance/agent-data.mjs',
+    'src/enhance/task-data.mjs', 'src/enhance/insights-data.mjs', 'src/enhance/provider-text.mjs',
   ];
   for (const file of shipped) fs.copyFileSync(path.join(root, file), path.join(tool, file));
-  fs.writeFileSync(path.join(tool, 'platform.mjs'), `
+  fs.writeFileSync(path.join(tool, 'src', 'core', 'platform.mjs'), `
     import path from 'node:path';
     export const detectInstallDir = value => value;
     export const resourcesDir = value => path.join(value, 'resources');
@@ -146,7 +152,7 @@ test('any T3 Code build is localized: known text translated, unknown text kept i
     export const ensureClosed = () => {};
     export const signatureWarning = () => null;
   `);
-  const json = (name, value) => fs.writeFileSync(path.join(tool, name), JSON.stringify(value));
+  const json = (name, value) => fs.writeFileSync(path.join(tool, 'data', name), JSON.stringify(value));
   json('zh-CN.json', { Hello: '你好', Light: '浅色' });
   json('display-maps.json', { theme: [[['light', 'Light']]] });
   for (const file of ['context-translations.json', 'literal-overrides.json', 'formatter-labels.json']) json(file, {});

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTaskBoard, readTaskRows } from '../enhance-task-data.mjs';
+import { createTaskBoard, readTaskRows } from '../src/enhance/task-data.mjs';
 
 test('task rows keep status and timing without exposing prompts, webhook details, or workflow results', () => {
   const next = '2026-12-08T12:00:00Z';

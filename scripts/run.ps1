@@ -14,10 +14,11 @@ if (-not $InstallDir) {
     $InstallDir = Join-Path $env:USERPROFILE 'AppData\Local\Programs\t3code'
   }
 }
+$repoRoot = Split-Path -Parent $PSScriptRoot
 if ($Mode -eq 'enhance') {
   try {
     $runtime = Get-Command node.exe -ErrorAction Stop
-    $cliScript = Join-Path $PSScriptRoot 'bin\t3code-zh-CN.mjs'
+    $cliScript = Join-Path $repoRoot 'bin\t3code-zh-CN.mjs'
     if ($InstallDir) {
       & $runtime.Source $cliScript enhance --install-dir $InstallDir | Out-Host
     } else {
@@ -30,7 +31,7 @@ if ($Mode -eq 'enhance') {
   }
 }
 $appExe = Join-Path $InstallDir 'T3 Code (Beta).exe'
-$patchScript = Join-Path $PSScriptRoot 'patch.mjs'
+$patchScript = Join-Path $repoRoot 'src\core\patch.mjs'
 $previousRunAsNode = $env:ELECTRON_RUN_AS_NODE
 try {
   if (Test-Path -LiteralPath $appExe) {

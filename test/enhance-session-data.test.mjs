@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readSessionUsage } from '../enhance-session-data.mjs';
+import { readSessionUsage } from '../src/enhance/session-data.mjs';
 
 function renderer() {
   const root = { stateNode: {} };

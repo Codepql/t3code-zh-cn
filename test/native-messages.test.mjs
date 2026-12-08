@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { archive, localizeArchive, settingsCatalog } from '../lib.mjs';
+import { archive, localizeArchive, settingsCatalog } from '../src/core/lib.mjs';
 
 function asar(files) {
   const tree = {files:{}}, parts=[];

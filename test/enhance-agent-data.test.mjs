@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readAgentActivity } from '../enhance-agent-data.mjs';
+import { readAgentActivity } from '../src/enhance/agent-data.mjs';
 
 const thread = (id, extra = {}) => ({
   id, environmentId: 'local', projectId: 'project', title: id,

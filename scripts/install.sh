@@ -15,4 +15,4 @@ echo '正在下载最新汉化工具…'
 curl -fsSL 'https://github.com/Codepql/t3code-zh-cn/archive/refs/heads/main.zip' -o "$TEMP_DIR/source.zip"
 unzip -q "$TEMP_DIR/source.zip" -d "$TEMP_DIR"
 echo "备份和状态目录：$T3ZH_DATA_DIR"
-sh "$TEMP_DIR/t3code-zh-cn-main/run.sh" "$MODE" "$INSTALL_DIR"
+sh "$TEMP_DIR/t3code-zh-cn-main/scripts/run.sh" "$MODE" "$INSTALL_DIR"

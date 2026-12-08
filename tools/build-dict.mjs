@@ -4,14 +4,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { archive, candidates, chunkBase, isClientAsset, localizeArchive } from '../lib.mjs';
+import { archive, candidates, chunkBase, isClientAsset, localizeArchive } from '../src/core/lib.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const outIndex = args.indexOf('--untranslated');
 const outFile = outIndex >= 0 ? args.splice(outIndex, 2)[1] : null;
 const [serverPath] = args;
-const file = name => path.join(root, name);
+const file = name => path.join(root, 'data', name);
 const json = name => JSON.parse(fs.readFileSync(file(name), 'utf8'));
 
 const dict = {};
