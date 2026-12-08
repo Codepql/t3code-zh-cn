@@ -336,9 +336,9 @@ export function settingsCatalog(buffer) {
 // Translate every frontend chunk of any T3 Code build. Unknown text stays English;
 // a chunk that cannot be processed is left untouched and reported in `skipped`.
 export function localizeArchive(buffer, rules) {
-  const { dict, literalOverrides, displayMaps, formatters, contextTranslations } = rules;
+  const { dict, literalOverrides, displayMaps, formatters, contextTranslations, enhanceScript } = rules;
   const a = archive(buffer), replacements = new Map(), skipped = [];
-  let count = 0, nativeMessageCount = 0, nativeRichTextCount = 0;
+  let count = 0, nativeMessageCount = 0, nativeRichTextCount = 0, dashboardInjected = false;
   const clients = a.entries.filter(isClientAsset);
   const nativeWarnings = [], nativeEdits = new Map(), nativeCovered = new Map();
   const catalogItems = clients.filter(item => ['zh', 'zh-CN', 'zh-Hans'].includes(chunkBase(item.path)));
@@ -432,7 +432,37 @@ export function localizeArchive(buffer, rules) {
       skipped.push({ path: item.path, reason: error.message });
     }
   }
-  const stats = { fileCount: replacements.size, count, skipped, nativeWarnings, nativeMessageCount, nativeRichTextCount, nativeCovered };
+  if (enhanceScript) {
+    let entryPath = null;
+    const htmlEntry = a.entries.find(item => item.path === 'apps/server/dist/client/index.html' && !item.entry.unpacked && !item.entry.link);
+    if (htmlEntry) {
+      const html = a.read(htmlEntry.path).toString('utf8');
+      const match = html.match(/src=["']\/?assets\/(index-[A-Za-z0-9_-]+\.js)["']/);
+      if (match) {
+        const candidate = 'apps/server/dist/client/assets/' + match[1];
+        if (clients.some(item => item.path === candidate)) entryPath = candidate;
+      }
+    }
+    if (!entryPath) {
+      const indexAssets = clients.filter(item => /\/index-[A-Za-z0-9_-]+\.js$/.test(item.path));
+      if (indexAssets.length === 1) entryPath = indexAssets[0].path;
+    }
+    if (entryPath) {
+      const current = (replacements.get(entryPath) ?? a.read(entryPath)).toString('utf8');
+      const markerName = PATCH_MARKER + 'Enhance';
+      if (!current.includes(markerName)) {
+        const snippet = `\n;(function ${markerName}(){const boot=()=>{try{${enhanceScript}}catch{}};if(document.body)boot();else document.addEventListener("DOMContentLoaded",boot,{once:true});})();\n`;
+        const mapIndex = current.lastIndexOf('\n//# sourceMappingURL=');
+        const updated = mapIndex >= 0
+          ? current.slice(0, mapIndex) + snippet + current.slice(mapIndex)
+          : current + snippet;
+        parser.parse(updated, { sourceType: 'module' });
+        replacements.set(entryPath, Buffer.from(updated));
+        dashboardInjected = true;
+      }
+    }
+  }
+  const stats = { fileCount: replacements.size, count, skipped, nativeWarnings, nativeMessageCount, nativeRichTextCount, nativeCovered, dashboardInjected };
   if (!replacements.size) return { patched: null, ...stats };
   const patched = rebuild(buffer, replacements), verified = archive(patched);
   // Every other packed resource must be byte-for-byte identical.

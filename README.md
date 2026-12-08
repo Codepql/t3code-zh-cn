@@ -1,15 +1,15 @@
 <div align="center">
 
-# T3 Code 增强仪表盘 & 实时汉化
+# T3 Code 增强仪表盘 & 简体中文补丁
 
-**本地优先、零侵入的 T3 Code 桌面端上下文监控仪表盘与无侵入汉化增强**
+**安装一次即可生效：直接打开原版 T3 Code 即可拥有 5 视图 Bento 监控仪表盘、极简输入胶囊与完整中文界面**
 
 [![npm version](https://img.shields.io/npm/v/t3code-zh-cn?style=flat-square&color=2563eb)](https://www.npmjs.com/package/t3code-zh-cn)
 [![license](https://img.shields.io/github/license/Codepql/t3code-zh-cn?style=flat-square&color=15803d)](./LICENSE)
-[![node](https://img.shields.io/badge/node-%3E%3D22-0f766e?style=flat-square)](https://nodejs.org/)
-[![T3 Code](https://img.shields.io/badge/T3%20Code-0.1.14%20~%200.1.15-7c3aed?style=flat-square)](./docs/translation-coverage.md)
+[![node](https://img.shields.io/badge/node-%3E%3D18-0f766e?style=flat-square)](https://nodejs.org/)
+[![T3 Code](https://img.shields.io/badge/T3%20Code-0.1.8%20~%200.1.15-7c3aed?style=flat-square)](./docs/translation-coverage.md)
 
-零文件修改 / 5 视图 Bento 监控面板 / 极简输入胶囊 / 一键开关汉化 / 跨版本动态适配
+一键安装 / 点原版图标直接可用 / 一键还原 / 5 视图 Bento 监控面板 / 极简输入胶囊
 
 </div>
 
@@ -19,54 +19,65 @@
 
 | 模块 | 能力说明 |
 | --- | --- |
+| **装完即用，直接点原版图标** | `apply` 会自动备份原始资源并将汉化与增强仪表盘一并内置到 T3 Code 前端入口，**以后直接双击桌面原版 T3 Code 即可看到完整仪表盘**，无需开黑框终端 |
 | **极简输入胶囊** | 常驻聊天输入框工具栏，带 **上下文进度圆环**、累计 Token、缓存命中率与最紧额度提示；支持绿 / 黄 / 红三段式语义预警，点击展开快捷弹层 |
 | **5 视图 Bento 仪表盘** | 宽屏下自动停靠右侧（聊天区自适应让出空间），包含 **当前**、**历史**、**洞察**、**Agent**、**任务** 五大视图 |
 | **近 7 天 / 30 天全局洞察** | 直接读取 T3 Code 本地只读 `usageSummary`，聚合展示费用、缓存已省金额、全局缓存命中率、日趋势三色堆叠图及 Top 8 按模型分布 |
 | **逐轮 Token 构成与趋势** | 三色堆叠条 / 堆叠柱状图拆解「未缓存输入 / 缓存读取 / 输出」；每条助手回复下方附带轻量 Token 微胶囊及本轮缓存命中率 |
-| **无侵入实时汉化开关** | 仪表盘顶栏与设置窗口均提供「汉化」胶囊开关，复用官方中文目录并补充设置说明；**不修改 `server.asar`**，关闭即时还原 |
-| **动态跨版本适配** | 按内容特征自动发现 `ThreadRouteView`、任务订阅与全局用量模块，官方升级后无需等待版本硬编码 |
+| **一键还原与跨版本适配** | 安装前自动 SHA256 备份，随时可用 `restore` 一键还原到原始英文；动态发现前端模块，适配 T3 Code 0.1.15+ |
 
 > [!NOTE]
-> **零侵入与本地安全**：工具**不修改任何 T3 Code 安装文件**，仅通过本机 `127.0.0.1` 调试端口读取已加载的只读状态与统计数据，不上传任何对话正文、代码或凭据，也不额外消耗任何 LLM Token。
+> **本地优先与安全边界**：仪表盘仅读取 T3 Code 已加载的本地只读状态与统计数据，不上传任何对话正文、代码或凭据，也不额外消耗任何 LLM Token。
 
 ---
 
 ## AI 一句话安装（推荐）
 
-直接复制下面这句话发给你的 AI 助手（T3 Code / Antigravity / Claude Code / Codex / Cursor 等），让它自动完成环境检查与安装：
+直接复制下面这句话发给你的 AI 助手（T3 Code / Antigravity / Claude Code / Codex / Cursor 等），让它自动完成安装与验证：
 
 ```text
-请帮我安装并配置 https://github.com/Codepql/t3code-zh-cn ：检查本机 Node.js 版本（需要 22+）和已安装的 T3 Code 目录，全局安装最新版 t3code-zh-cn（如 npm 尚未发布最新版则从仓库克隆并执行 npm install -g .），最后告诉我如何用 t3code-zh-cn enhance 一键启动增强仪表盘。
+请帮我安装 https://github.com/Codepql/t3code-zh-cn ：先检查本机 Node.js 版本（需要 18+）和已安装的 T3 Code 目录，确认 T3 Code 已完全退出后运行 npx t3code-zh-cn@latest apply 安装中文补丁与内置增强仪表盘，安装完成后告诉我直接打开原版 T3 Code 即可使用（以及如何用 restore 还原或 upgrade 更新）。
 ```
 
 <details>
 <summary>给 AI Agent 的标准执行步骤（供 Agent 自动读取）</summary>
 
-1. 检查环境：运行 `node -v` 确认 Node.js `>= 22`。
-2. 全局安装：运行 `npm install -g t3code-zh-cn@latest`（若需安装仓库最新未发布提交，则 `git clone https://github.com/Codepql/t3code-zh-cn.git && cd t3code-zh-cn && npm install -g .`）。
-3. 验证命令：运行 `t3code-zh-cn --help` 确认命令可用。
-4. 提示用户：完全退出 T3 Code（包括托盘与 `t3` CLI 进程）后，执行 `t3code-zh-cn enhance` 启动桌面增强仪表盘。
+1. 检查环境：运行 `node -v` 确认 Node.js `>= 18`。
+2. 只读检查：运行 `npx t3code-zh-cn@latest check`，确认探测到 T3 Code 安装目录且失败文件数为 0。
+3. 确认 T3 Code 已完全退出（包括托盘和 `t3` 进程），运行 `npx t3code-zh-cn@latest apply` 安装补丁与内置增强仪表盘。
+4. 提示用户：**现在直接双击桌面的 T3 Code 图标打开**，即可看到中文界面、输入框极简胶囊和侧栏「增强仪表盘」。
 
 </details>
 
 ---
 
-## 手动安装与启动
+## 手动一键安装
 
-需要 **Node.js 22+**。完全退出 T3 Code（包括托盘与 `t3` CLI 进程）后执行：
+需要 **Node.js 18+**。先保存工作并**完全退出 T3 Code**（包括托盘与 `t3` CLI 进程），然后在终端执行：
 
 ```sh
-# 方式 A：npx 免安装直接启动（0.0.7 发布后可用）
-npx t3code-zh-cn@latest enhance
-
-# 方式 B：全局安装后在任意目录启动
-npm install -g t3code-zh-cn@latest
-t3code-zh-cn enhance
+# 一键安装（自动备份原文件，同时装好汉化 + 5 视图增强仪表盘）
+npx t3code-zh-cn@latest apply
 ```
 
-> 如果下载了源码仓库，也可以在仓库目录直接双击 `增强启动.cmd`（Windows）或运行 `sh ./run.sh enhance`（macOS）。
+看到安装成功提示后，**直接双击桌面上的 T3 Code 原版图标正常打开即可**！
 
-### 启动后你会看到
+### 更新与卸载还原
+
+```sh
+# T3 Code 自动更新后，一键重新装回最新版汉化与仪表盘
+npx t3code-zh-cn@latest upgrade
+
+# 一键彻底卸载并恢复原始英文资源（与安装前 SHA256 完全一致）
+npx t3code-zh-cn@latest restore
+
+# 只读检查当前状态（不修改文件）
+npx t3code-zh-cn@latest status
+```
+
+---
+
+## 打开后你会看到
 
 - **输入框旁极简胶囊**：实时显示上下文水位圆环、Token 总量、缓存命中率及剩余额度，点击查看快捷弹层或一键展开完整仪表盘。
 - **侧栏「增强仪表盘」**：实时显示「待处理」与「在途（带呼吸绿点）」计数徽章，点击在右侧停靠展开完整 5 视图：
@@ -75,22 +86,8 @@ t3code-zh-cn enhance
   3. **洞察**：支持 **近 7 天 / 近 30 天** 切换，展示总费用、缓存已省金额、累计 Token、全局缓存命中率、日趋势图与 Top 8 按模型分布。
   4. **Agent**：4 格运行状态 KPI（等待审批 / 等待输入 / 运行中 / 排队中）与按项目环境分组的直达会话列表。
   5. **任务**：定时任务与工作流只读看板，带语义状态徽章及官方管理页快捷按钮。
-- **实时汉化开关**：仪表盘顶栏与设置弹窗右下角均提供「汉化」胶囊按钮，自动记住上次开关状态；按 `Ctrl+C` 退出终端即移除状态条并撤销运行时替换。
-
-> [!TIP]
-> T3 Code `0.1.14` / `0.1.15` 已内置官方中文（`设置 → 常规 → 显示 → 语言 → 中文（简体）`）。日常推荐开启官方中文，同时配合 `t3code-zh-cn enhance` 获得 5 视图监控仪表盘与设置页补充汉化。
-
----
-
-## 常用选项
-
-```sh
-# 指定自定义 T3 Code 安装目录
-t3code-zh-cn enhance --install-dir "C:\Path\To\t3code"
-
-# 查看完整帮助
-t3code-zh-cn --help
-```
+- **回复下方 Token 微胶囊**：每条助手回复下方显示本轮输入、缓存读取（含命中率）与输出 Token。
+- **实时汉化开关**：仪表盘顶栏与设置弹窗右下角均保留「汉化」开关，可补充设置页说明文案。
 
 ---
 
@@ -98,10 +95,12 @@ t3code-zh-cn --help
 
 | 提示 | 处理方法 |
 | --- | --- |
-| 桌面增强需要 Node.js 22 或更新版本 | `enhance` 依赖 Node.js 22 内置的 `WebSocket`，请升级 Node.js 至 22+ |
-| 未找到 T3 Code | 确认已安装 T3 Code 桌面端，或使用 `--install-dir` 指定安装目录 |
-| 未找到可挂载的主窗口 | 请先完全退出已运行的 T3 Code（含托盘与 `t3` 进程），再重新运行 `t3code-zh-cn enhance` |
-| 部分设置项仍是英文 | 新版本新增文案尚未收录属正常现象，可反馈版本与原文等待更新 |
+| 请先完全退出 T3 Code | 保存工作，退出窗口、系统托盘及 `t3` 进程后重试 |
+| T3 Code 自动更新后仪表盘不见了 | 官方更新会覆盖应用资源，直接运行 `npx t3code-zh-cn@latest upgrade` 即可一键恢复 |
+| 未找到 T3 Code 安装目录 | 使用 `--install-dir "你的安装路径"` 手动指定目录 |
+| 想恢复成纯原版 T3 Code | 退出 T3 Code 后运行 `npx t3code-zh-cn@latest restore` 即可字节级还原 |
+
+> 如需不修改任何安装文件的临时预览模式，也可使用 `npx t3code-zh-cn@latest enhance`（需 Node.js 22+）。
 
 ---
 
@@ -110,9 +109,7 @@ t3code-zh-cn --help
 ```sh
 npm run check
 npm test
-node ./bin/t3code-zh-CN.mjs --help
+node ./bin/t3code-zh-CN.mjs check
 ```
 
 详细版本适配与扫描记录见 [docs/translation-coverage.md](docs/translation-coverage.md)。
-
-> 旧版静态汉化补丁用户如需恢复原始英文资源，仍可运行 `t3code-zh-cn restore`。

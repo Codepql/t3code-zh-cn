@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { archive, localizeArchive, PATCH_MARKER, sha } from './lib.mjs';
+import { buildEnhanceExpression } from './enhance.mjs';
 import { detectInstallDir, ensureClosed, resourcesDir, signatureWarning } from './platform.mjs';
 
 // Electron normally exposes .asar paths as virtual directories. We must read
@@ -25,8 +26,14 @@ const rules = {
   contextTranslations: load('context-translations.json')
 };
 const dictionarySha256 = sha(Buffer.from(JSON.stringify(rules.dict)));
+const enhanceFiles = [
+  'enhance.mjs', 'enhance-overlay.mjs', 'enhance-session-data.mjs', 'enhance-session-view.mjs',
+  'enhance-turn-data.mjs', 'enhance-turn-view.mjs', 'enhance-agent-data.mjs',
+  'enhance-task-data.mjs', 'enhance-insights-data.mjs', 'enhance-provider-text.mjs',
+];
 const rulesSha256 = sha(Buffer.concat([
   fs.readFileSync(path.join(home, 'lib.mjs')),
+  ...enhanceFiles.map(name => fs.readFileSync(path.join(home, name))),
   Buffer.from(JSON.stringify(rules.literalOverrides)), Buffer.from(JSON.stringify(rules.displayMaps)), Buffer.from(JSON.stringify(rules.formatters)), Buffer.from(JSON.stringify(rules.contextTranslations))
 ]));
 const readState = () => fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, 'utf8')) : null;
@@ -109,11 +116,13 @@ try {
   } else {
     // Never back up an already-patched archive as if it were the English original.
     if (original.includes(PATCH_MARKER)) throw Error('资源已含有中文补丁，但没有匹配的安装记录，未做修改。请重新安装 T3 Code 后再汉化。');
-    const result = localizeArchive(original, rules);
+    const enhanceScript = buildEnhanceExpression(original, rules.dict);
+    const result = localizeArchive(original, { ...rules, enhanceScript });
     for (const item of result.nativeWarnings) console.warn('原生消息规则跳过 ' + path.basename(item.path) + '：' + item.reason);
     if (!result.patched) throw Error('没有匹配到可翻译的界面文字，未做修改。');
     const patchedSha256 = sha(result.patched);
     console.log(`扫描完成：T3 Code ${version}，${result.fileCount} 个界面文件，${result.count} 处中文替换。未收录的文字保留英文。`);
+    if (result.dashboardInjected) console.log('已内置增强仪表盘（5 视图 Bento 面板 + 输入框胶囊 + 回复 Token 微胶囊），直接打开 T3 Code 即可使用。');
     if (result.nativeMessageCount || result.nativeRichTextCount) console.log(`已接入 ${result.nativeMessageCount} 条中文消息、${result.nativeRichTextCount} 条中文富文本，支持默认英语模式。`);
     if (result.skipped.length) console.log(`另有 ${result.skipped.length} 个文件无法处理，已保持原样：` + result.skipped.map(s => path.basename(s.path)).join('、'));
     if (mode === 'apply') {

@@ -49,34 +49,30 @@ function evaluate(socket, expression) {
   });
 }
 
-export async function launchEnhance(explicitInstallDir) {
-  if (typeof WebSocket !== 'function') throw Error('桌面增强需要 Node.js 22 或更新版本。');
-  const installDir = detectInstallDir(explicitInstallDir);
-  if (!installDir) throw Error('未找到 T3 Code，请使用 --install-dir 指定安装目录。');
-  const dictionary = JSON.parse(await readFile(new URL('./zh-CN.json', import.meta.url), 'utf8'));
+export function buildEnhanceExpression(resources, dictionary) {
   let nativeSettings = {};
   let taskAssets = null;
   let knownUsageBuild = false;
-  try {
-    const resources = await readFile(path.join(resourcesDir(installDir), 'server.asar'));
-    nativeSettings = settingsCatalog(resources);
-    const packed = archive(resources);
-    const clientAssets = packed.entries.filter(entry =>
-      entry.path.startsWith('apps/server/dist/client/assets/') && entry.path.endsWith('.js') && !entry.entry.unpacked && !entry.entry.link);
-    knownUsageBuild = clientAssets.some(entry => /\/ThreadRouteView-[A-Za-z0-9_-]+\.js$/.test(entry.path));
-    const discovered = new Set();
-    for (const entry of clientAssets) {
-      const source = packed.read(entry.path);
-      if ((source.includes('scheduledTasksLive') && source.includes('workflowsLive')) ||
-          source.includes('~effect/reactivity/AtomRegistry')) {
-        discovered.add('/assets/' + path.posix.basename(entry.path));
+  if (resources) {
+    try {
+      nativeSettings = settingsCatalog(resources);
+      const packed = archive(resources);
+      const clientAssets = packed.entries.filter(entry =>
+        entry.path.startsWith('apps/server/dist/client/assets/') && entry.path.endsWith('.js') && !entry.entry.unpacked && !entry.entry.link);
+      knownUsageBuild = clientAssets.some(entry => /\/ThreadRouteView-[A-Za-z0-9_-]+\.js$/.test(entry.path));
+      const discovered = new Set();
+      for (const entry of clientAssets) {
+        const source = packed.read(entry.path);
+        if ((source.includes('scheduledTasksLive') && source.includes('workflowsLive')) ||
+            source.includes('~effect/reactivity/AtomRegistry')) {
+          discovered.add('/assets/' + path.posix.basename(entry.path));
+        }
       }
+      if (discovered.size) taskAssets = [...discovered];
+    } catch {
+      console.warn('无法读取当前版本的官方中文目录，将使用内置词典。');
     }
-    if (discovered.size) taskAssets = [...discovered];
-  } catch {
-    console.warn('无法读取当前版本的官方中文目录，将使用内置词典。');
   }
-  const isMounted = `window[${JSON.stringify(overlayKey)}]?.isConnected() === true`;
   const mountViews = `(readUsage, translation) => {
     const assets = ${JSON.stringify(taskAssets)};
     let sharedClient;
@@ -99,7 +95,18 @@ export async function launchEnhance(explicitInstallDir) {
   const readUsage = `(form, history) => (${readSessionUsage})(form, history
     ? (rows, threadId) => (${readTurnHistory})(rows, threadId, (${readCompletedTurn}))
     : undefined)`;
-  const mount = `(${mountOverlay})(${JSON.stringify(dictionary)},${JSON.stringify(nativeSettings)},(${mountViews}),(${readUsage}),(${providerSettingsText}))`;
+  return `(${mountOverlay})(${JSON.stringify(dictionary)},${JSON.stringify(nativeSettings)},(${mountViews}),(${readUsage}),(${providerSettingsText}))`;
+}
+
+export async function launchEnhance(explicitInstallDir) {
+  if (typeof WebSocket !== 'function') throw Error('桌面增强需要 Node.js 22 或更新版本。');
+  const installDir = detectInstallDir(explicitInstallDir);
+  if (!installDir) throw Error('未找到 T3 Code，请使用 --install-dir 指定安装目录。');
+  const dictionary = JSON.parse(await readFile(new URL('./zh-CN.json', import.meta.url), 'utf8'));
+  let resources = null;
+  try { resources = await readFile(path.join(resourcesDir(installDir), 'server.asar')); } catch { /* fallback */ }
+  const isMounted = `window[${JSON.stringify(overlayKey)}]?.isConnected() === true`;
+  const mount = buildEnhanceExpression(resources, dictionary);
   const app = spawn(appExecutable(installDir), ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], {
     stdio: ['ignore', 'ignore', 'pipe'],
   });

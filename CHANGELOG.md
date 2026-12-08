@@ -1,5 +1,10 @@
 # 更新记录
 
+## 0.0.8
+
+- `apply` / `upgrade` 现已将增强仪表盘（5 视图 Bento 面板 + 输入框进度胶囊 + 回复 Token 微胶囊 + 实时汉化开关）直接内置注入 `server.asar` 的前端入口 `index-*.js`：安装一次后，**直接双击桌面原版 T3 Code 图标即可自动显示仪表盘**，无需每次通过命令行启动。
+- 安装前自动校验并备份原始 `server.asar`，`restore` 可一键恢复至安装前的原始字节；`upgrade` 会自动追踪仪表盘代码变更。
+
 ## 0.0.7
 
 - 适配 Windows 版 T3 Code `0.1.15`：`candidates()` 跳过带标签模板字符串（`TaggedTemplateExpression`），修复 `SettingsPanels`、`_chat.settings`、`settingsLayout` 三个设置文件被跳过的问题（101 个文件、6823 处替换、0 失败）。

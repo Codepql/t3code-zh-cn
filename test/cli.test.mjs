@@ -55,7 +55,13 @@ test('npm CLI lifecycle keeps backups outside tool files and restores across too
   const data = path.join(temp, 'persistent-data');
   fs.mkdirSync(path.join(tool, 'vendor'), { recursive: true });
   fs.mkdirSync(path.join(install, 'resources'), { recursive: true });
-  for (const file of ['patch.mjs', 'lib.mjs', 'vendor/babel-parser.cjs']) {
+  const shipped = [
+    'patch.mjs', 'lib.mjs', 'vendor/babel-parser.cjs',
+    'enhance.mjs', 'enhance-overlay.mjs', 'enhance-session-data.mjs', 'enhance-session-view.mjs',
+    'enhance-turn-data.mjs', 'enhance-turn-view.mjs', 'enhance-agent-data.mjs',
+    'enhance-task-data.mjs', 'enhance-insights-data.mjs', 'enhance-provider-text.mjs',
+  ];
+  for (const file of shipped) {
     fs.copyFileSync(path.join(root, file), path.join(tool, file));
   }
   // Fixture isolates archive/backup behavior from OS process enumeration.
@@ -63,12 +69,18 @@ test('npm CLI lifecycle keeps backups outside tool files and restores across too
     import path from 'node:path';
     export const detectInstallDir = value => value;
     export const resourcesDir = value => path.join(value, 'resources');
+    export const appExecutable = value => path.join(value, 'app');
     export const ensureClosed = () => {};
     export const signatureWarning = () => null;
   `);
   const assets = 'apps/server/dist/client/assets/';
   const source = 'const ui = {title: "Hello"};';
-  const original = asar({ [assets + 'ui-AbCd1234.js']: source, 'untouched.txt': 'keep me' });
+  const original = asar({
+    'apps/server/dist/client/index.html': '<script type="module" src="/assets/index-AbCd1234.js"></script>',
+    [assets + 'index-AbCd1234.js']: 'console.log("boot");\n//# sourceMappingURL=index-AbCd1234.js.map',
+    [assets + 'ui-AbCd1234.js']: source,
+    'untouched.txt': 'keep me',
+  });
   const target = path.join(install, 'resources', 'server.asar');
   const json = (name, value) => fs.writeFileSync(path.join(tool, name), JSON.stringify(value));
   json('zh-CN.json', { Hello: '你好' });
@@ -119,11 +131,18 @@ test('any T3 Code build is localized: known text translated, unknown text kept i
   const tool = path.join(temp, 'tool'), install = path.join(temp, 'app'), data = path.join(temp, 'data');
   fs.mkdirSync(path.join(tool, 'vendor'), { recursive: true });
   fs.mkdirSync(path.join(install, 'resources'), { recursive: true });
-  for (const file of ['patch.mjs', 'lib.mjs', 'vendor/babel-parser.cjs']) fs.copyFileSync(path.join(root, file), path.join(tool, file));
+  const shipped = [
+    'patch.mjs', 'lib.mjs', 'vendor/babel-parser.cjs',
+    'enhance.mjs', 'enhance-overlay.mjs', 'enhance-session-data.mjs', 'enhance-session-view.mjs',
+    'enhance-turn-data.mjs', 'enhance-turn-view.mjs', 'enhance-agent-data.mjs',
+    'enhance-task-data.mjs', 'enhance-insights-data.mjs', 'enhance-provider-text.mjs',
+  ];
+  for (const file of shipped) fs.copyFileSync(path.join(root, file), path.join(tool, file));
   fs.writeFileSync(path.join(tool, 'platform.mjs'), `
     import path from 'node:path';
     export const detectInstallDir = value => value;
     export const resourcesDir = value => path.join(value, 'resources');
+    export const appExecutable = value => path.join(value, 'app');
     export const ensureClosed = () => {};
     export const signatureWarning = () => null;
   `);
