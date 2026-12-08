@@ -11,6 +11,7 @@ import { readCompletedTurn, readReplyUsage, readTurnHistory } from './enhance-tu
 import { mountReplyUsage } from './enhance-turn-view.mjs';
 import { readAgentActivity } from './enhance-agent-data.mjs';
 import { createTaskBoard, readTaskRows } from './enhance-task-data.mjs';
+import { aggregateInsights, createInsightsBoard, readUsageSummary } from './enhance-insights-data.mjs';
 import { providerSettingsText } from './enhance-provider-text.mjs';
 
 const overlayKey = 't3code-enhance-overlay';
@@ -59,24 +60,39 @@ export async function launchEnhance(explicitInstallDir) {
   try {
     const resources = await readFile(path.join(resourcesDir(installDir), 'server.asar'));
     nativeSettings = settingsCatalog(resources);
-    const entries = new Set(archive(resources).entries.map(entry => entry.path));
-    knownUsageBuild = entries.has('apps/server/dist/client/assets/ThreadRouteView-DndkhCBu.js');
-    const known = ['button-Dbe1jNP_.js', 'themePalette-DE4vnCrk.js'];
-    if (known.every(asset => entries.has('apps/server/dist/client/assets/' + asset))) {
-      taskAssets = known.map(asset => '/assets/' + asset);
+    const packed = archive(resources);
+    const clientAssets = packed.entries.filter(entry =>
+      entry.path.startsWith('apps/server/dist/client/assets/') && entry.path.endsWith('.js') && !entry.entry.unpacked && !entry.entry.link);
+    knownUsageBuild = clientAssets.some(entry => /\/ThreadRouteView-[A-Za-z0-9_-]+\.js$/.test(entry.path));
+    const discovered = new Set();
+    for (const entry of clientAssets) {
+      const source = packed.read(entry.path);
+      if ((source.includes('scheduledTasksLive') && source.includes('workflowsLive')) ||
+          source.includes('~effect/reactivity/AtomRegistry')) {
+        discovered.add('/assets/' + path.posix.basename(entry.path));
+      }
     }
+    if (discovered.size) taskAssets = [...discovered];
   } catch {
     console.warn('无法读取当前版本的官方中文目录，将使用内置词典。');
   }
   const isMounted = `window[${JSON.stringify(overlayKey)}]?.isConnected() === true`;
   const mountViews = `(readUsage, translation) => {
     const assets = ${JSON.stringify(taskAssets)};
-    const loadTaskClient = async () => {
-      const [registryModule, queryModule] = await Promise.all(assets.map(asset => import(asset)));
-      return { registry: registryModule.Vd, queries: queryModule.Ot };
-    };
-    const taskBoard = assets ? (${createTaskBoard})(loadTaskClient, (${readTaskRows})) : null;
-    const disposeDashboard = (${mountSessionDashboard})(readUsage, (${readAgentActivity}), taskBoard, translation, ${knownUsageBuild});
+    let sharedClient;
+    const loadClient = () => sharedClient ??= (async () => {
+      const modules = await Promise.all(assets.map(asset => import(asset)));
+      const values = modules.flatMap(mod => Object.values(mod));
+      const registry = values.find(value => value && typeof value === 'object' &&
+        typeof value.subscribe === 'function' && typeof value.get === 'function' && typeof value.mount === 'function');
+      const queries = values.find(value => value && typeof value === 'object' &&
+        typeof value.scheduledTasksLive === 'function' && typeof value.workflowsLive === 'function');
+      if (!registry || !queries) throw Error('未找到任务数据模块');
+      return { registry, queries };
+    })();
+    const taskBoard = assets ? (${createTaskBoard})(loadClient, (${readTaskRows})) : null;
+    const insightsBoard = assets ? (${createInsightsBoard})(loadClient, (${readUsageSummary})) : null;
+    const disposeDashboard = (${mountSessionDashboard})(readUsage, (${readAgentActivity}), taskBoard, translation, ${knownUsageBuild}, insightsBoard, (${aggregateInsights}));
     const disposeReplies = (${mountReplyUsage})(element => (${readReplyUsage})(element, (${readCompletedTurn})));
     return () => { disposeReplies(); disposeDashboard(); };
   }`;

@@ -11,17 +11,27 @@ export function mountOverlay(dictionary, nativeSettings = {}, mountDashboard, re
   const root = host.attachShadow({ mode: 'open' });
   root.innerHTML = `<style>
     :host { position: fixed; inset: auto 16px 16px auto; z-index: 2147483647;
-      font: 13px/1.4 system-ui, sans-serif; color-scheme: light dark; }
+      --accent: light-dark(#2563eb, #60a5fa);
+      font: 12px/1.4 system-ui, -apple-system, sans-serif; color-scheme: light dark; }
     :host([hidden]) { display: none; }
-    div { display: flex; color: var(--foreground,CanvasText); }
-    button { font: inherit; color: inherit; background: var(--popover,Canvas); border: 1px solid color-mix(in srgb,currentColor 16%,transparent);
-      border-radius: 8px; min-height: 30px; padding: 0 10px; cursor: pointer;
-      box-shadow: 0 3px 12px oklch(0 0 0 / .09); }
-    button[aria-pressed="true"] { color: light-dark(#245db5,#91bbff); }
-    button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
-    @media (hover: hover) { button:hover { border-color: Highlight; } }
+    div { display: flex; color: var(--foreground, CanvasText); }
+    button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 550;
+      color: var(--muted-foreground, GrayText); background: var(--popover, Canvas);
+      border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+      border-radius: 999px; min-height: 30px; padding: 0 12px; cursor: pointer;
+      box-shadow: 0 6px 20px oklch(0 0 0 / .14), 0 1px 4px oklch(0 0 0 / .08);
+      transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease; }
+    .dot { width: 7px; height: 7px; border-radius: 999px;
+      background: color-mix(in srgb, currentColor 32%, transparent); transition: background 150ms ease; }
+    button[aria-pressed="true"] { color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--popover, Canvas));
+      border-color: color-mix(in srgb, var(--accent) 38%, transparent); }
+    button[aria-pressed="true"] .dot { background: var(--accent); }
+    button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    @media (hover: hover) { button:hover { border-color: color-mix(in srgb, var(--accent) 45%, transparent); transform: translateY(-1px); } }
+    @media (prefers-reduced-motion: reduce) { button, .dot { transition: none; transform: none !important; } }
   </style><div role="group" aria-label="T3 Code 增强">
-    <button type="button" aria-label="界面汉化" aria-pressed="false">汉化</button>
+    <button type="button" aria-label="界面汉化" aria-pressed="false"><span class="dot" aria-hidden="true"></span><span>汉化</span></button>
   </div>`;
   const button = root.querySelector('button');
   const settings = '[data-app-modal][data-slot="dialog-popup"][aria-label="Settings"], [data-app-modal][data-slot="dialog-popup"][aria-label="设置"]';

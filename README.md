@@ -1,177 +1,118 @@
-# T3 Code 简体中文补丁
+<div align="center">
 
-给已安装的 T3 Code 桌面端一键汉化、一键恢复英文、一键更新汉化。自动探测安装目录，修改前备份原始资源，不修改聊天记录。
+# T3 Code 增强仪表盘 & 实时汉化
 
-工具直接扫描当前安装的桌面端界面资源，按文案和资源结构匹配。能识别的文字使用内置简体中文目录或补充词典翻译，缺少译文或无法识别的文字保留原样。
+**本地优先、零侵入的 T3 Code 桌面端上下文监控仪表盘与无侵入汉化增强**
 
-## 方式一：npm / npx（推荐）
+[![npm version](https://img.shields.io/npm/v/t3code-zh-cn?style=flat-square&color=2563eb)](https://www.npmjs.com/package/t3code-zh-cn)
+[![license](https://img.shields.io/github/license/Codepql/t3code-zh-cn?style=flat-square&color=15803d)](./LICENSE)
+[![node](https://img.shields.io/badge/node-%3E%3D22-0f766e?style=flat-square)](https://nodejs.org/)
+[![T3 Code](https://img.shields.io/badge/T3%20Code-0.1.14%20~%200.1.15-7c3aed?style=flat-square)](./docs/translation-coverage.md)
 
-需要 Node.js 18+ 和 npm。推荐直接使用 npx，无需下载仓库、无需全局安装。Windows PowerShell 和 macOS 终端使用相同命令。汉化、恢复或更新前，请保存工作并完全退出 T3 Code，包括托盘和 `t3` 命令行进程。
+零文件修改 / 5 视图 Bento 监控面板 / 极简输入胶囊 / 一键开关汉化 / 跨版本动态适配
 
-```sh
-# 一键汉化：自动备份原始资源
-npx t3code-zh-cn@latest apply
+</div>
 
-# 一键恢复英文
-npx t3code-zh-cn@latest restore
+---
 
-# 一键更新：获取最新 npm 包，再重新应用汉化
-npx t3code-zh-cn@latest upgrade
-```
+## 核心特性
 
-也可以指定已发布的汉化工具版本。以下命令在 `0.0.6` 发布后可用。
-
-```sh
-# 一键汉化：使用指定版本并自动备份原始资源
-npx t3code-zh-cn@0.0.6 apply
-
-# 已汉化时：切换到指定版本的补丁
-npx t3code-zh-cn@0.0.6 upgrade
-```
-
-这里指定的是汉化工具版本。不同版本的 T3 Code 桌面应用可以使用同一份补丁。
-
-也可以全局安装，获得固定命令：
-
-```sh
-npm install -g t3code-zh-cn
-
-t3code-zh-cn apply
-t3code-zh-cn restore
-t3code-zh-cn status
-```
-
-全局安装后，更新工具并更新汉化：
-
-```sh
-npm install -g t3code-zh-cn@latest
-t3code-zh-cn upgrade
-```
-
-`upgrade` 使用当前工具内的词典，不会自行下载 npm 新版本，所以更新时应使用 `npx ...@latest upgrade`，或先更新全局安装。安装 npm 包本身不会修改应用。
-
-### 命令与选项
-
-| 命令 | 作用 |
+| 模块 | 能力说明 |
 | --- | --- |
-| `apply` | 备份原资源并应用中文补丁；相同补丁无需重复安装 |
-| `restore` | 校验备份并恢复原始英文资源 |
-| `upgrade` | 已汉化时先恢复，再应用当前工具中的补丁；未汉化时尝试安装 |
-| `check` | 只读扫描当前版本，显示可翻译的文件和替换数量，不修改应用 |
-| `status` | 查看当前状态和备份目录；不指定命令时的默认动作 |
-| `--help` | 显示帮助 |
+| **极简输入胶囊** | 常驻聊天输入框工具栏，带 **上下文进度圆环**、累计 Token、缓存命中率与最紧额度提示；支持绿 / 黄 / 红三段式语义预警，点击展开快捷弹层 |
+| **5 视图 Bento 仪表盘** | 宽屏下自动停靠右侧（聊天区自适应让出空间），包含 **当前**、**历史**、**洞察**、**Agent**、**任务** 五大视图 |
+| **近 7 天 / 30 天全局洞察** | 直接读取 T3 Code 本地只读 `usageSummary`，聚合展示费用、缓存已省金额、全局缓存命中率、日趋势三色堆叠图及 Top 8 按模型分布 |
+| **逐轮 Token 构成与趋势** | 三色堆叠条 / 堆叠柱状图拆解「未缓存输入 / 缓存读取 / 输出」；每条助手回复下方附带轻量 Token 微胶囊及本轮缓存命中率 |
+| **无侵入实时汉化开关** | 仪表盘顶栏与设置窗口均提供「汉化」胶囊开关，复用官方中文目录并补充设置说明；**不修改 `server.asar`**，关闭即时还原 |
+| **动态跨版本适配** | 按内容特征自动发现 `ThreadRouteView`、任务订阅与全局用量模块，官方升级后无需等待版本硬编码 |
 
+> [!NOTE]
+> **零侵入与本地安全**：工具**不修改任何 T3 Code 安装文件**，仅通过本机 `127.0.0.1` 调试端口读取已加载的只读状态与统计数据，不上传任何对话正文、代码或凭据，也不额外消耗任何 LLM Token。
 
-## 兼容性与验证记录
+---
 
-### 桌面增强（预览）
+## AI 一句话安装（推荐）
 
-需要 Node.js 22+。完全退出 T3 Code 后，在源码目录通过增强入口启动：
+直接复制下面这句话发给你的 AI 助手（T3 Code / Antigravity / Claude Code / Codex / Cursor 等），让它自动完成环境检查与安装：
 
-```sh
-node ./bin/t3code-zh-CN.mjs enhance
+```text
+请帮我安装并配置 https://github.com/Codepql/t3code-zh-cn ：检查本机 Node.js 版本（需要 22+）和已安装的 T3 Code 目录，全局安装最新版 t3code-zh-cn（如 npm 尚未发布最新版则从仓库克隆并执行 npm install -g .），最后告诉我如何用 t3code-zh-cn enhance 一键启动增强仪表盘。
 ```
 
-侧栏「增强仪表盘」标题旁的「汉化」按钮会即时切换已收录的导航、菜单、按钮和设置文案。设置窗口也有独立的汉化入口。关闭开关会撤销本次运行时替换。增强入口使用仅本机可访问的调试端口，运行期间保留启动终端。按 Ctrl+C 移除状态条，完全退出 T3 Code 后，调试端口也会关闭。
+<details>
+<summary>给 AI Agent 的标准执行步骤（供 Agent 自动读取）</summary>
 
-T3 Code 0.1.14 可在「设置 → 常规 → 显示 → 语言」中选择「中文（简体）」。日常使用可以直接开启官方中文，再按需用增强开关补充界面文案。
+1. 检查环境：运行 `node -v` 确认 Node.js `>= 22`。
+2. 全局安装：运行 `npm install -g t3code-zh-cn@latest`（若需安装仓库最新未发布提交，则 `git clone https://github.com/Codepql/t3code-zh-cn.git && cd t3code-zh-cn && npm install -g .`）。
+3. 验证命令：运行 `t3code-zh-cn --help` 确认命令可用。
+4. 提示用户：完全退出 T3 Code（包括托盘与 `t3` CLI 进程）后，执行 `t3code-zh-cn enhance` 启动桌面增强仪表盘。
 
-增强开关会复用当前安装版本的官方中文目录，补充设置页的说明、提示及下拉选项。快捷键名称、产品名和示例中的代码标识保留原样。
+</details>
 
-桌面增强会记住上次的汉化开关状态。下次通过 `enhance` 启动时会恢复这个选择。使用 T3 Code 原来的快捷方式时，桌面增强不会加载，界面使用应用自己的语言设置。
+---
 
-预览覆盖的是运行时可识别的控件文字。它保留已有的资源补丁，因此已用 `apply` 翻译过的界面在关闭开关后仍会保留原来的补丁译文。
+## 手动安装与启动
 
-### 会话仪表盘（预览）
+需要 **Node.js 22+**。完全退出 T3 Code（包括托盘与 `t3` CLI 进程）后执行：
 
-通过同一条 `enhance` 命令启动后，输入框工具栏显示紧凑的会话指标，点击可查看用量和额度弹层。侧栏的「增强仪表盘」可查看完整视图。它只读取 T3 Code 已加载的会话详情和当前供应商的额度快照，分别显示上下文占用、累计处理 Token、最近一轮用量、缓存命中率及可用额度。未上报的字段留空或显示「未上报」。当前适配基于 Windows T3 Code 0.1.14 的桌面界面结构。
+```sh
+# 方式 A：npx 免安装直接启动（0.0.7 发布后可用）
+npx t3code-zh-cn@latest enhance
 
-宽窗下完整仪表盘固定在右侧，聊天区域为它让出空间。短周期和周额度分别标注；空间不足时，输入框优先显示剩余比例最低的一档。额度倒计时使用供应商上报的重置时间，过期后等待下一次上报。
+# 方式 B：全局安装后在任意目录启动
+npm install -g t3code-zh-cn@latest
+t3code-zh-cn enhance
+```
 
-有独立用量记录的已完成轮次会在对应的助手回复下方显示输入、输出和缓存读取 Token。部分上报会标明，只展示已有数字。生成速度需要单独的生成耗时数据，当前不显示。
+> 如果下载了源码仓库，也可以在仓库目录直接双击 `增强启动.cmd`（Windows）或运行 `sh ./run.sh enhance`（macOS）。
 
-仪表盘的「轮次历史」显示当前会话已加载的最近 20 条用量记录，包括输入和输出趋势及缓存读取明细。切换会话后跟随更新。列表不会额外加载旧消息，也不会保存聊天正文。
+### 启动后你会看到
 
-「Agent 运行」按环境和项目汇总侧栏已加载的会话，包括运行中、排队中、等待输入和等待审批。侧栏入口会显示在途及待处理数量。点击会话标题打开对应会话。
+- **输入框旁极简胶囊**：实时显示上下文水位圆环、Token 总量、缓存命中率及剩余额度，点击查看快捷弹层或一键展开完整仪表盘。
+- **侧栏「增强仪表盘」**：实时显示「待处理」与「在途（带呼吸绿点）」计数徽章，点击在右侧停靠展开完整 5 视图：
+  1. **当前**：模型徽章、上下文/累计/缓存 KPI 卡片、「最近一轮构成」三色堆叠条，以及分档额度与重置倒计时。
+  2. **历史**：当前会话最近 20 轮三色堆叠柱状图（悬停查看单轮明细与命中率）+ 逐轮数据表。
+  3. **洞察**：支持 **近 7 天 / 近 30 天** 切换，展示总费用、缓存已省金额、累计 Token、全局缓存命中率、日趋势图与 Top 8 按模型分布。
+  4. **Agent**：4 格运行状态 KPI（等待审批 / 等待输入 / 运行中 / 排队中）与按项目环境分组的直达会话列表。
+  5. **任务**：定时任务与工作流只读看板，带语义状态徽章及官方管理页快捷按钮。
+- **实时汉化开关**：仪表盘顶栏与设置弹窗右下角均提供「汉化」胶囊按钮，自动记住上次开关状态；按 `Ctrl+C` 退出终端即移除状态条并撤销运行时替换。
 
-「任务看板」对已适配的桌面构建使用 T3 Code 原生订阅读取定时任务与工作流。每种类型按环境展示最多 12 条，包含当前状态、运行时间或下次运行时间，并提供官方管理页面入口。看板只读取数据，关闭时释放订阅。
+> [!TIP]
+> T3 Code `0.1.14` / `0.1.15` 已内置官方中文（`设置 → 常规 → 显示 → 语言 → 中文（简体）`）。日常推荐开启官方中文，同时配合 `t3code-zh-cn enhance` 获得 5 视图监控仪表盘与设置页补充汉化。
 
-同一版汉化工具会扫描任意版本的桌面资源。旧构建可使用补充词典，新构建还能接入普通消息和带链接、变量的富文本消息。应用升级后可先运行 `check` 查看命中情况，再运行 `upgrade`。
+---
 
-Windows 各构建的扫描、渲染和恢复验证见[翻译扫描记录](docs/translation-coverage.md)。终端输出、模型回答、用户内容以及缺少译文的文案可能仍显示英文。
+## 常用选项
 
-## 成功后怎么使用
+```sh
+# 指定自定义 T3 Code 安装目录
+t3code-zh-cn enhance --install-dir "C:\Path\To\t3code"
 
-看到 `中文补丁已安装。` 后，从原来的快捷方式或应用图标正常启动 T3 Code，无需另找语言切换开关。恢复成功会提示 `已恢复原始英文资源`。
+# 查看完整帮助
+t3code-zh-cn --help
+```
 
-只读检查成功会提示 `扫描完成` 和 `只读检查完成`；检查不会安装补丁。当前词典不保证覆盖所有文案，新版本新增的界面文字在词典更新前显示英文，反馈遗漏时请提供应用版本、原始英文、所在界面和截图。
-
-## 备份与更新说明
-
-上面的**在线脚本和 npm 两种方式使用同一个默认备份目录**，可以交替使用：
-
-- Windows：`%USERPROFILE%\.t3\localization\zh-CN`
-- macOS：`~/.t3/localization/zh-CN`
-
-其中 `backups/` 保存原始资源，`state.json` 记录补丁状态。不要删除、替换或从其他机器复制这两项。更新工具、清理 npx 缓存或清理脚本临时下载文件不会删除该目录。
-
-PowerShell 在线脚本可通过 `-DataDir` 自定义此目录；npm 入口使用 `--data-dir`。所有入口也支持环境变量 `T3ZH_DATA_DIR`。不同命令必须使用同一个数据目录才能找到原安装记录。
-
-**更新汉化和更新 T3 Code 是两回事。** T3 Code 自动更新后，新版本会覆盖中文补丁、恢复为英文；此时直接运行 `apply`（或 `npx t3code-zh-cn@latest upgrade` 获取最新词典）重新汉化即可，无需先恢复。`upgrade` 不会升级桌面应用。恢复时如果发现资源已被应用更新器或其他工具改动，会停止，避免旧备份覆盖新版应用。
+---
 
 ## 常见问题
 
 | 提示 | 处理方法 |
 | --- | --- |
-| 未找到安装目录 / 资源 | 确认已安装桌面端，使用上面的自定义安装路径参数。 |
-| 部分文字仍是英文 | 新版本新增的文字尚未收录，属正常现象；可反馈遗漏或等待词典更新后运行 `upgrade`。 |
-| 资源已含有中文补丁，但没有匹配的安装记录 | 数据目录不一致或记录丢失；为避免把已汉化文件当作原始备份，请重新安装 T3 Code 后再汉化。 |
-| 请先完全退出 T3 Code | 保存工作，退出窗口、托盘及 `t3` CLI 后重试。 |
-| 词典或翻译规则已更改 | 使用 `upgrade`，或先 `restore` 再 `apply`。 |
-| 没有安装记录 | 检查数据目录是否一致，是否删除或移动了 `state.json` 和 `backups/`。 |
-| 资源已更新或被修改，未执行恢复 | 不要用旧备份手工覆盖当前应用，先确认安装版本和当前资源来源。 |
-| 找不到可用运行时 / node.exe | 检查应用安装位置和运行时路径，或安装 Node.js 18+ 后使用 npm 方式。 |
-| npx 提示 npm 包不存在 | 确认维护者已发布包；未发布前可使用本地入口。 |
+| 桌面增强需要 Node.js 22 或更新版本 | `enhance` 依赖 Node.js 22 内置的 `WebSocket`，请升级 Node.js 至 22+ |
+| 未找到 T3 Code | 确认已安装 T3 Code 桌面端，或使用 `--install-dir` 指定安装目录 |
+| 未找到可挂载的主窗口 | 请先完全退出已运行的 T3 Code（含托盘与 `t3` 进程），再重新运行 `t3code-zh-cn enhance` |
+| 部分设置项仍是英文 | 新版本新增文案尚未收录属正常现象，可反馈版本与原文等待更新 |
 
-## 开发与发布
+---
 
-本地验证 npm 入口，无需先发布包：
+## 开发与验证
 
 ```sh
 npm run check
 npm test
-npm run pack:check
 node ./bin/t3code-zh-CN.mjs --help
-node ./bin/t3code-zh-CN.mjs check
 ```
 
-验证全局安装的命令：
+详细版本适配与扫描记录见 [docs/translation-coverage.md](docs/translation-coverage.md)。
 
-```sh
-npm install -g .
-t3code-zh-cn --help
-```
-
-本地脚本入口为 Windows 的 `run.ps1` 和 macOS 的 `run.sh`。例如：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\run.ps1 check
-```
-
-```sh
-sh ./run.sh check
-```
-
-直接运行本地脚本或中文 `.cmd` 时，数据目录默认是补丁文件夹；如需与在线脚本/npm 共用备份，请设置 `T3ZH_DATA_DIR` 指向用户目录中的 `.t3/localization/zh-CN`。中文 `.cmd` 入口仍保留给下载整个仓库的 Windows 用户。
-
-发布前在真实桌面应用上验证汉化、重启、恢复和更新，并确认 npm 打包清单不含个人数据、备份或应用安装包。将脚本推送到 GitHub `main` 后在线入口才可用；登录有发布权限的 npm 账号后执行：
-
-```sh
-npm publish --access public
-```
-
-仓库中的 GitHub Actions 发布工作流需要一个名为 `NPM_TOKEN` 的 Actions secret。请在 npm 创建具有该包发布权限的 granular access token（如果账号启用了双因素认证，确保 token 允许发布），然后在 GitHub 仓库的 **Settings → Secrets and variables → Actions** 中保存为 `NPM_TOKEN`。工作流会将它作为 `NODE_AUTH_TOKEN` 传给 `npm publish`；不要把 token 写入仓库文件。首次发布完成后，也可以在 npm 包设置中配置 GitHub Actions trusted publisher，随后移除该 secret 并改用 OIDC 发布。
-
-维护词典：编辑 `zh-CN.tsv` 或 `zh-CN-extra.tsv` 后运行 `node tools/build-dict.mjs` 生成 `zh-CN.json`。T3 Code 发布新版本后，可运行 `node tools/build-dict.mjs <server.asar> --untranslated 未翻译.txt` 查看新版本的覆盖情况和尚未翻译的文字（只读，不修改该文件）。
-
-`prepublishOnly` 会自动运行代码语法检查和测试。后续发布必须先提升 `package.json` 中的版本号；真实 Windows/macOS 应用验证不能由单元测试替代。
+> 旧版静态汉化补丁用户如需恢复原始英文资源，仍可运行 `t3code-zh-cn restore`。

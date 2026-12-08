@@ -129,3 +129,11 @@ test('preview pagination keeps expression values and evaluation order', () => {
   assert.equal(value.children, '第 1–50 行，共 120 行');
   assert.deepEqual(calls, [1, 50, 120]);
 });
+
+test('0.1.15 tagged template i18n calls are kept intact and valid', () => {
+  const source = 'const a = t`Settings`; const b = {children: J({context:`setting value`,$_hash:`2cceb4a0925c8b62`})`On`, title: "Settings"};';
+  const result = translate(source, dict, ['Settings', 'On']);
+  assert.match(result.output, /t`Settings`/);
+  assert.match(result.output, /\)`On`/);
+  assert.match(result.output, /title: "设置"/);
+});

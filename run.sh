@@ -4,6 +4,16 @@ MODE="${1:-status}"
 INSTALL_DIR="${2:-}"
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 INSTALL_DIR="${INSTALL_DIR:-${T3ZH_INSTALL_DIR:-}}"
+if [ "$MODE" = enhance ]; then
+  if ! command -v node >/dev/null 2>&1; then
+    echo '桌面增强需要 Node.js 22 或更新版本。' >&2
+    exit 1
+  fi
+  if [ -n "$INSTALL_DIR" ]; then
+    exec node "$SCRIPT_DIR/bin/t3code-zh-CN.mjs" enhance --install-dir "$INSTALL_DIR"
+  fi
+  exec node "$SCRIPT_DIR/bin/t3code-zh-CN.mjs" enhance
+fi
 if [ "$(uname -s)" = Darwin ]; then
   if [ -z "$INSTALL_DIR" ]; then
     for candidate in '/Applications/T3 Code.app/Contents' "$HOME/Applications/T3 Code.app/Contents"; do

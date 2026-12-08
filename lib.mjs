@@ -228,6 +228,7 @@ export function candidates(source, literalAllowList = [], displayMaps = [], { lo
   const mapSizes = new Set(displayMaps.map(entries => entries.length));
   function visit(node, eligible = false) {
     if (!node || typeof node !== 'object') return;
+    if (node.type === 'TaggedTemplateExpression') return;
     if (node.type === 'ObjectExpression' && mapSizes.has(node.properties.length)) {
       const strings = node.properties.map(p => [p.key?.name ?? p.key?.value, p.value?.type === 'StringLiteral' ? p.value.value : p.value?.type === 'TemplateLiteral' && !p.value.expressions.length ? p.value.quasis[0].value.cooked : null]);
       if (approvedMaps.has(JSON.stringify(strings))) {

@@ -1,5 +1,23 @@
 # 翻译扫描记录
 
+## 汉化工具 0.0.6+：T3 Code 0.1.15 适配与增强仪表盘升级
+
+2026-12-08 验证。Windows 版 T3 Code `0.1.15`（原始 `server.asar` SHA256：`e0c9ff753abdf81218420c8986fda712ac1501a7c69c26bbd10639d539e93c56`）。
+
+### 0.1.15 变动与修复
+
+- **带标签模板字符串保护**：`0.1.15` 在设置模块（`SettingsPanels`、`_chat.settings`、`settingsLayout`）引入了带标签的 i18n 模板表达式（如 `` t`Settings` ``、`` J({$_hash:...})`On` ``）。旧版候选扫描会将内部模板字面量替换为普通字符串导致语法错误而被跳过。修复后 `candidates()` 跳过 `TaggedTemplateExpression`，所有 3 个设置文件均恢复正常处理，无法处理的文件数归零。
+- **增强仪表盘动态模块发现**：`0.1.15` 变更了前端 chunk 哈希并将任务订阅与全局用量查询合并进 `diffRendering-*.js`。`enhance.mjs` 改为按通配名与内容特征动态探测 `ThreadRouteView-*.js`、`scheduledTasksLive` / `workflowsLive` / `usageSummary` 及 `AtomRegistry`，不再依赖硬编码哈希或混淆导出名。
+- **全局洞察视图**：基于 `0.1.15` 原生只读 `usageSummary` 查询新增「洞察」视图，支持近 7 天费用、缓存节省、日趋势和按模型分布统计。
+
+### 验证结果
+
+| T3 Code 构建 | 验证资源 | 含替换文件数 | 静态替换数 | 官方设置目录条目 | 处理失败文件数 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 0.1.15 | Windows 桌面原始 `server.asar` | 101 | 6823 | 2932 | 0 |
+
+通过 `npm run check`、`npm test`（33 项单元测试全部通过）及 `node ./bin/t3code-zh-CN.mjs check` 只读重建校验。
+
 ## 汉化工具 0.0.6
 
 2026-11-29 验证。正式版 `0.1.13` 新增工作流关联、并发池和停止设备等界面。Nightly `0.1.14-nightly.20261129.5438` 又加入侧边栏会话行布局和项目 MCP 相关文案。[正式版发布记录](https://github.com/pingdotgg/t3code/releases/tag/v0.1.13) · [Nightly 发布记录](https://github.com/pingdotgg/t3code/releases/tag/v0.1.14-nightly.20261129.5438)

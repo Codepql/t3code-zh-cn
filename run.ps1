@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('status', 'check', 'apply', 'restore', 'upgrade')]
+  [ValidateSet('status', 'check', 'apply', 'restore', 'upgrade', 'enhance')]
   [string]$Mode = 'status',
   [string]$InstallDir = ''
 )
@@ -12,6 +12,21 @@ if (-not $InstallDir) {
   $InstallDir = Join-Path $env:LOCALAPPDATA 'Programs\t3code'
   if (-not (Test-Path -LiteralPath (Join-Path $InstallDir 'resources\server.asar'))) {
     $InstallDir = Join-Path $env:USERPROFILE 'AppData\Local\Programs\t3code'
+  }
+}
+if ($Mode -eq 'enhance') {
+  try {
+    $runtime = Get-Command node.exe -ErrorAction Stop
+    $cliScript = Join-Path $PSScriptRoot 'bin\t3code-zh-CN.mjs'
+    if ($InstallDir) {
+      & $runtime.Source $cliScript enhance --install-dir $InstallDir | Out-Host
+    } else {
+      & $runtime.Source $cliScript enhance | Out-Host
+    }
+    exit $LASTEXITCODE
+  } catch {
+    Write-Host $_.Exception.Message -ForegroundColor Red
+    exit 1
   }
 }
 $appExe = Join-Path $InstallDir 'T3 Code (Beta).exe'

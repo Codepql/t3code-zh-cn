@@ -1,6 +1,6 @@
 {
   "name": "t3code-zh-cn",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "description": "T3 Code 简体中文本地化补丁与命令行工具",
   "repository": {
     "type": "git",
@@ -15,7 +15,7 @@
     "t3code-zh-cn": "bin/t3code-zh-CN.mjs"
   },
   "scripts": {
-    "check": "node --check patch.mjs && node --check lib.mjs && node --check platform.mjs && node --check enhance.mjs && node --check enhance-overlay.mjs && node --check enhance-session-data.mjs && node --check enhance-session-view.mjs && node --check enhance-turn-data.mjs && node --check enhance-turn-view.mjs && node --check enhance-agent-data.mjs && node --check enhance-task-data.mjs && node --check enhance-provider-text.mjs && node --check bin/t3code-zh-CN.mjs && node --check tools/build-dict.mjs",
+    "check": "node --check patch.mjs && node --check lib.mjs && node --check platform.mjs && node --check enhance.mjs && node --check enhance-overlay.mjs && node --check enhance-session-data.mjs && node --check enhance-session-view.mjs && node --check enhance-turn-data.mjs && node --check enhance-turn-view.mjs && node --check enhance-agent-data.mjs && node --check enhance-task-data.mjs && node --check enhance-insights-data.mjs && node --check enhance-provider-text.mjs && node --check bin/t3code-zh-CN.mjs && node --check tools/build-dict.mjs",
     "test": "node --test",
     "pack:check": "npm pack --dry-run",
     "prepublishOnly": "npm run check && npm test"
@@ -34,6 +34,7 @@
     "enhance-turn-view.mjs",
     "enhance-agent-data.mjs",
     "enhance-task-data.mjs",
+    "enhance-insights-data.mjs",
     "enhance-provider-text.mjs",
     "context-translations.json",
     "display-maps.json",

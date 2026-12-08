@@ -1,5 +1,13 @@
 # 更新记录
 
+## 0.0.7
+
+- 适配 Windows 版 T3 Code `0.1.15`：`candidates()` 跳过带标签模板字符串（`TaggedTemplateExpression`），修复 `SettingsPanels`、`_chat.settings`、`settingsLayout` 三个设置文件被跳过的问题（101 个文件、6823 处替换、0 失败）。
+- `enhance.mjs` 改为按通配名与内容特征动态发现 `ThreadRouteView`、任务订阅、`usageSummary` 与 `AtomRegistry` 模块，不再绑定 0.1.14 的文件名哈希与混淆导出名。
+- 参考 `agy-context-dashboard` 全面美化桌面增强界面：输入框圆角胶囊（含上下文进度圆环与三段预警色）、5 视图 Bento 卡片布局、「最近一轮构成」三色堆叠条、92px 带网格线的三色逐轮柱状图、语义化状态徽章、回复下方 Token 微胶囊（含本轮缓存命中率）以及统一风格的设置页悬浮汉化开关。
+- 新增第 5 个视图「洞察」：通过 T3 Code 原生只读 `usageSummary` 展示近 7 天 / 近 30 天费用、缓存已省金额、全局缓存命中率、日趋势柱状图与 Top 8 按模型分布。
+- 新增 Windows 一键启动脚本 `增强启动.cmd`，并扩展 `run.ps1` / `run.sh` 支持 `enhance` 模式；全面更新 `README.md` 与 `docs/translation-coverage.md`。
+
 ## 0.0.6
 
 - 同一份补丁按已安装资源的内容匹配规则，保留旧构建的词典翻译，并识别 Nightly 中移到其他文件的消息运行时。
