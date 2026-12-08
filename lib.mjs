@@ -57,7 +57,7 @@ const isCatalogString = node => node?.type === 'StringLiteral' ||
   node?.type === 'TemplateLiteral' && node.expressions.length === 0;
 const catalogText = node => node.type === 'StringLiteral' ? node.value : node.quasis[0].value.cooked;
 
-function catalogNodes(ast) {
+function catalogNodes(ast, { namedExports = false } = {}) {
   const bindings = new Map();
   for (const statement of ast.program.body) {
     if (statement.type === 'VariableDeclaration') {
@@ -65,6 +65,27 @@ function catalogNodes(ast) {
         if (declaration.id.type === 'Identifier') bindings.set(declaration.id.name, declaration.init);
       }
     }
+  }
+  if (namedExports) {
+    const nodes = new Map();
+    const resolve = name => {
+      const visited = new Set();
+      let value = bindings.get(name);
+      while (value?.type === 'Identifier' && !visited.has(value.name)) {
+        visited.add(value.name);
+        value = bindings.get(value.name);
+      }
+      return value;
+    };
+    for (const statement of ast.program.body) {
+      if (statement.type !== 'ExportNamedDeclaration' || statement.source) continue;
+      for (const specifier of statement.specifiers) {
+        const key = specifier.exported?.name ?? specifier.exported?.value;
+        const value = resolve(specifier.local?.name);
+        if (/^[a-f0-9]{16}$/.test(key) && isCatalogString(value)) nodes.set(key, value);
+      }
+    }
+    if (nodes.size) return nodes;
   }
   let catalog;
   for (const statement of ast.program.body) {
@@ -284,6 +305,32 @@ export function findFormatter(source, marker) {
 }
 
 export const isClientAsset = ({ path, entry }) => path.startsWith('apps/server/dist/client/assets/') && path.endsWith('.js') && !entry.unpacked && !entry.link;
+
+// Derive exact settings phrases from the desktop build's own locale catalogs.
+export function settingsCatalog(buffer) {
+  const a = archive(buffer);
+  const clients = a.entries.filter(isClientAsset);
+  const english = clients.find(item => chunkBase(item.path) === 'en');
+  if (!english) return {};
+  const chinese = clients.find(item => path.dirname(item.path) === path.dirname(english.path) &&
+    ['zh', 'zh-CN', 'zh-Hans'].includes(chunkBase(item.path)));
+  if (!chinese) return {};
+  const parse = item => catalogNodes(parser.parse(a.read(item.path).toString('utf8'), { sourceType: 'module' }), { namedExports: true });
+  const targets = parse(chinese);
+  const matches = new Map();
+  for (const [key, node] of parse(english)) {
+    const target = targets.get(key);
+    if (!isCatalogString(node) || !isCatalogString(target)) continue;
+    const source = catalogText(node)?.trim(), translation = catalogText(target)?.trim();
+    if (!source || !translation || !/[A-Za-z]/.test(source) || /[{}]/.test(source + translation)) continue;
+    if (!matches.has(source)) matches.set(source, new Set());
+    matches.get(source).add(translation);
+  }
+  return Object.fromEntries([...matches].flatMap(([source, translations]) => {
+    const [translation] = translations;
+    return translations.size === 1 && source !== translation ? [[source, translation]] : [];
+  }));
+}
 
 // Translate every frontend chunk of any T3 Code build. Unknown text stays English;
 // a chunk that cannot be processed is left untouched and reported in `skipped`.

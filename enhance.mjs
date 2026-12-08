@@ -1,0 +1,144 @@
+import { spawn } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import path from 'node:path';
+import { appExecutable, detectInstallDir, resourcesDir } from './platform.mjs';
+import { archive, settingsCatalog } from './lib.mjs';
+import { mountOverlay } from './enhance-overlay.mjs';
+import { readSessionUsage } from './enhance-session-data.mjs';
+import { mountSessionDashboard } from './enhance-session-view.mjs';
+import { readCompletedTurn, readReplyUsage, readTurnHistory } from './enhance-turn-data.mjs';
+import { mountReplyUsage } from './enhance-turn-view.mjs';
+import { readAgentActivity } from './enhance-agent-data.mjs';
+import { createTaskBoard, readTaskRows } from './enhance-task-data.mjs';
+import { providerSettingsText } from './enhance-provider-text.mjs';
+
+const overlayKey = 't3code-enhance-overlay';
+
+function openSocket(url) {
+  const socket = new WebSocket(url);
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { socket.close(); reject(Error('连接桌面窗口超时')); }, 3000);
+    socket.addEventListener('open', () => { clearTimeout(timer); resolve(socket); }, { once: true });
+    socket.addEventListener('error', () => { clearTimeout(timer); reject(Error('无法连接桌面窗口')); }, { once: true });
+  });
+}
+
+let requestId = 0;
+function evaluate(socket, expression) {
+  const id = ++requestId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(Error('桌面窗口响应超时')), 3000);
+    const onMessage = event => {
+      const response = JSON.parse(event.data);
+      if (response.id !== id) return;
+      const result = response.result;
+      if (response.error || result?.exceptionDetails) finish(Error('状态条挂载失败'));
+      else finish(null, result?.result?.value);
+    };
+    function finish(error, value) {
+      clearTimeout(timer);
+      socket.removeEventListener('message', onMessage);
+      if (error) reject(error);
+      else resolve(value);
+    }
+    socket.addEventListener('message', onMessage);
+    try { socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true } })); }
+    catch (error) { finish(error); }
+  });
+}
+
+export async function launchEnhance(explicitInstallDir) {
+  if (typeof WebSocket !== 'function') throw Error('桌面增强需要 Node.js 22 或更新版本。');
+  const installDir = detectInstallDir(explicitInstallDir);
+  if (!installDir) throw Error('未找到 T3 Code，请使用 --install-dir 指定安装目录。');
+  const dictionary = JSON.parse(await readFile(new URL('./zh-CN.json', import.meta.url), 'utf8'));
+  let nativeSettings = {};
+  let taskAssets = null;
+  let knownUsageBuild = false;
+  try {
+    const resources = await readFile(path.join(resourcesDir(installDir), 'server.asar'));
+    nativeSettings = settingsCatalog(resources);
+    const entries = new Set(archive(resources).entries.map(entry => entry.path));
+    knownUsageBuild = entries.has('apps/server/dist/client/assets/ThreadRouteView-DndkhCBu.js');
+    const known = ['button-Dbe1jNP_.js', 'themePalette-DE4vnCrk.js'];
+    if (known.every(asset => entries.has('apps/server/dist/client/assets/' + asset))) {
+      taskAssets = known.map(asset => '/assets/' + asset);
+    }
+  } catch {
+    console.warn('无法读取当前版本的官方中文目录，将使用内置词典。');
+  }
+  const isMounted = `window[${JSON.stringify(overlayKey)}]?.isConnected() === true`;
+  const mountViews = `(readUsage, translation) => {
+    const assets = ${JSON.stringify(taskAssets)};
+    const loadTaskClient = async () => {
+      const [registryModule, queryModule] = await Promise.all(assets.map(asset => import(asset)));
+      return { registry: registryModule.Vd, queries: queryModule.Ot };
+    };
+    const taskBoard = assets ? (${createTaskBoard})(loadTaskClient, (${readTaskRows})) : null;
+    const disposeDashboard = (${mountSessionDashboard})(readUsage, (${readAgentActivity}), taskBoard, translation, ${knownUsageBuild});
+    const disposeReplies = (${mountReplyUsage})(element => (${readReplyUsage})(element, (${readCompletedTurn})));
+    return () => { disposeReplies(); disposeDashboard(); };
+  }`;
+  const readUsage = `(form, history) => (${readSessionUsage})(form, history
+    ? (rows, threadId) => (${readTurnHistory})(rows, threadId, (${readCompletedTurn}))
+    : undefined)`;
+  const mount = `(${mountOverlay})(${JSON.stringify(dictionary)},${JSON.stringify(nativeSettings)},(${mountViews}),(${readUsage}),(${providerSettingsText}))`;
+  const app = spawn(appExecutable(installDir), ['--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0'], {
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let port, output = '', failure, closed = false, stopping = false;
+  app.on('error', error => { failure = error; });
+  app.on('exit', () => { closed = true; });
+  app.stderr.setEncoding('utf8').on('data', chunk => {
+    if (port) return;
+    output = (output + chunk).slice(-2048);
+    port = output.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)\/devtools\/browser\/[\da-f-]+/i)?.[1];
+  });
+  const stop = () => { stopping = true; };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  let socket, connectedTarget, announced = false;
+  const startupDeadline = Date.now() + 30000;
+  try {
+    console.log('正在启动 T3 Code 桌面增强…');
+    while (!stopping && !closed && !failure) {
+      if (port) {
+        try {
+          const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(2000), redirect: 'error' });
+          const pages = await response.json();
+          const target = pages.find(page => page.type === 'page' && /^t3code:\/\/app(?:\/|$)/.test(page.url));
+          if (target && /^[a-z\d]+$/i.test(target.id)) {
+            const url = `ws://127.0.0.1:${port}/devtools/page/${target.id}`;
+            if (target.id !== connectedTarget || socket?.readyState !== WebSocket.OPEN) {
+              socket?.close();
+              socket = await openSocket(url);
+              connectedTarget = target.id;
+            }
+            const mounted = await evaluate(socket, isMounted) || await evaluate(socket, mount);
+            if (mounted && !announced) {
+              console.log('状态条已挂载。按 Ctrl+C 可移除状态条并撤销运行时汉化。');
+              announced = true;
+            }
+          }
+        } catch {
+          socket?.close();
+          socket = undefined;
+        }
+      }
+      if (!announced && Date.now() > startupDeadline) throw Error('未找到可挂载的 T3 Code 主窗口。请完全退出桌面应用后重试。');
+      await delay(announced ? 1000 : 300);
+    }
+    if (failure) throw failure;
+    if (!announced && !stopping) throw Error('T3 Code 在挂载前退出。请完全退出已运行的桌面应用后重试。');
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    if (socket?.readyState === WebSocket.OPEN) {
+      await evaluate(socket, `location.protocol === 't3code:' && location.host === 'app' && window[${JSON.stringify(overlayKey)}]?.dispose()`).catch(() => {});
+    }
+    socket?.close();
+    app.stderr.destroy();
+    app.unref();
+  }
+}

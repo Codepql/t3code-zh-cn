@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { archive, localizeArchive } from '../lib.mjs';
+import { archive, localizeArchive, settingsCatalog } from '../lib.mjs';
 
 function asar(files) {
   const tree = {files:{}}, parts=[];
@@ -35,6 +35,16 @@ const runtime=`
   export {translate,react,hash as messageHash};
 `;
 const rules={dict:{},literalOverrides:{},displayMaps:{},formatters:{},contextTranslations:{}};
+
+test('settings catalog reads the 0.1.14 named exports and skips ambiguous and formatted text', () => {
+  const source = asar({
+    [en]: `const a="A settings description.",b="Open",c=b,d="Files: {count}";
+      export {a as "1111111111111111",b as a222222222222222,c as a333333333333333,d as a444444444444444};`,
+    [zh]: `const a="一条设置说明。",b="打开",c="开放",d="文件：{count}";
+      export {a as "1111111111111111",b as a222222222222222,c as a333333333333333,d as a444444444444444};`,
+  });
+  assert.deepEqual(settingsCatalog(source), { 'A settings description.': '一条设置说明。' });
+});
 
 async function load(source, catalog=catalogZh, runtimeUrl) {
   const url='data:text/javascript;base64,'+Buffer.from(catalog).toString('base64');
