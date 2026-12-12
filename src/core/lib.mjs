@@ -120,10 +120,61 @@ function walkAst(node, fn) {
 const moduleFunctions = ast => ast.program.body.map(node =>
   node.type === 'ExportNamedDeclaration' ? node.declaration : node).filter(node => node?.type === 'FunctionDeclaration');
 
+// Compiled messages in 0.1.16 carry a source tree and its hash. Feed the
+// matching target to the existing formatter so it retains values and formats.
+function messageTreeRuntime(functions, catalogImport, fallback) {
+  const compiled = functions.filter(fn => {
+    const [message, , formats, locale, lookup] = fn.params;
+    const member = formats?.right?.left;
+    if (fn.params.length !== 5 || message.type !== 'Identifier' || locale.type !== 'Identifier' ||
+        lookup.type !== 'Identifier' || member?.object?.name !== message.name || member.property.name !== '$_formats') return false;
+    const locals = fn.body.body.flatMap(statement => statement.declarations ?? []);
+    const variable = key => locals.find(({ init }) => init?.object?.name === message.name && init.property.name === key)?.id.name;
+    const result = fn.body.body.find(statement => statement.type === 'ReturnStatement')?.argument;
+    return result?.type === 'CallExpression' && result.arguments.length === 8 &&
+      result.arguments[0].type === 'Identifier' && result.arguments[0].name === variable('$_tree') &&
+      result.arguments[4].name === locale.name && result.arguments[6].type === 'Identifier' &&
+      result.arguments[6].name === variable('$_hash') &&
+      fn.body.body.some(statement => statement.type === 'IfStatement' && statement.test.name === lookup.name);
+  });
+  if (compiled.length !== 1) return null;
+
+  const fn = compiled[0], [message, , , locale, lookup] = fn.params.map(param => param.name);
+  const catalog = PATCH_MARKER + 'Trees', get = catalog + 'Get';
+  const edits = [{ start: 0, end: 0, replacement:
+    'import ' + catalog + ' from ' + JSON.stringify(catalogImport) + ';\n' +
+    'const ' + catalog + 'Fallback=' + JSON.stringify(fallback) + ';\n' +
+    'function ' + get + '(key){if(Object.hasOwn(' + catalog + 'Fallback,key))return ' + catalog + 'Fallback[key];' +
+    'if(Object.hasOwn(' + catalog + ',key))return ' + catalog + '[key]}\n' }];
+  const insert = (node, replacement) => edits.push({ start: node.body.start + 1, end: node.body.start + 1, replacement });
+  const target = catalog + 'Target';
+  insert(fn, `if(${locale}==="en"){const ${target}=${get}(${message}.$_hash);if(${target}!==undefined){${locale}="zh";${lookup}=()=>${target};}}`);
+
+  // JSX takes a separate rendering path and passes the original React children.
+  const prepared = [];
+  for (const outer of functions) {
+    for (const inner of outer.body.body) {
+      if (inner.type !== 'FunctionDeclaration' || inner.params.length !== 1 || inner.params[0].type !== 'ObjectPattern') continue;
+      const fields = Object.fromEntries(inner.params[0].properties.filter(p =>
+        p.type === 'ObjectProperty' && !p.computed && p.value.type === 'Identifier').map(p => [p.key.name, p.value.name]));
+      if (['taggedSourceChildren', 'targetJsxChildren', 'locale', 'defaultLocale', 'shouldTranslate', 'hash'].every(key => fields[key])) {
+        prepared.push({ inner, fields });
+      }
+    }
+  }
+  if (prepared.length === 1) {
+    const { inner, fields: f } = prepared[0];
+    insert(inner, `if(${f.locale}==="en"){const ${target}=${get}(${f.hash});if(Array.isArray(${target})){${f.targetJsxChildren}=${target};${f.locale}="zh";${f.shouldTranslate}=true;}}`);
+  }
+  return { edits, messageTrees: true };
+}
+
 // Keep source messages and hashes intact. Choose Chinese at display time.
 function nativeRuntime(source, catalogImport, fallback) {
   const ast = parser.parse(source, {sourceType:'module'});
   const functions = moduleFunctions(ast);
+  const trees = messageTreeRuntime(functions, catalogImport, fallback);
+  if (trees) return trees;
   const plain = functions.filter(fn => {
     let match = false;
     walkAst(fn.body, n => { if (n.type === 'CallExpression' && n.callee.type === 'MemberExpression' && n.callee.property.name === 'lookupTranslation') match = true; });
@@ -316,7 +367,11 @@ export function settingsCatalog(buffer) {
   const chinese = clients.find(item => path.dirname(item.path) === path.dirname(english.path) &&
     ['zh', 'zh-CN', 'zh-Hans'].includes(chunkBase(item.path)));
   if (!chinese) return {};
-  const parse = item => catalogNodes(parser.parse(a.read(item.path).toString('utf8'), { sourceType: 'module' }), { namedExports: true });
+  const parse = item => {
+    const ast = parser.parse(a.read(item.path).toString('utf8'), { sourceType: 'module' });
+    const full = catalogNodes(ast);
+    return full.size ? full : catalogNodes(ast, { namedExports: true });
+  };
   const targets = parse(chinese);
   const matches = new Map();
   for (const [key, node] of parse(english)) {
@@ -372,7 +427,8 @@ export function localizeArchive(buffer, rules) {
     const messages = siblings.find(item => chunkBase(item.path) === 'messages');
     const runtimeCandidates = messages ? [messages] : siblings.filter(item => {
       const source = a.read(item.path);
-      return source.includes('lookupTranslation') && source.includes('$_source') && source.includes('sourceLocale');
+      return source.includes('lookupTranslation') && (source.includes('$_tree') && source.includes('$_formats') ||
+        source.includes('$_source') && source.includes('sourceLocale'));
     });
     const runtimes = [];
     for (const item of runtimeCandidates) {
@@ -380,8 +436,8 @@ export function localizeArchive(buffer, rules) {
       catch (error) { if (item === messages) reportNative(item, error); }
     }
     if (runtimes.length !== 1) continue;
-    const [{ item, edits, hashExport }] = runtimes;
-    const stringCount = [...zh.values()].filter(isCatalogString).length +
+    const [{ item, edits, hashExport, messageTrees }] = runtimes;
+    const stringCount = (messageTrees ? zh.size : [...zh.values()].filter(isCatalogString).length) +
       Object.keys(fallback).filter(key => !zh.has(key)).length;
     nativeEdits.set(item.path, { edits, stringCount, english, covered });
 

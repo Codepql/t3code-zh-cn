@@ -46,6 +46,14 @@ test('settings catalog reads the 0.1.14 named exports and skips ambiguous and fo
   assert.deepEqual(settingsCatalog(source), { 'A settings description.': '一条设置说明。' });
 });
 
+test('settings phrases include 0.1.16 default catalog entries without a named export', () => {
+  const catalog = (first, second) => `const a=${JSON.stringify(first)},d={"1111111111111111":a,"2222222222222222":${JSON.stringify(second)}};export {d as default,a as "1111111111111111"};`;
+  assert.deepEqual(settingsCatalog(asar({
+    [en]: catalog('Thread groups','Find in terminal'),
+    [zh]: catalog('会话分组','在终端中查找'),
+  })), {'Thread groups':'会话分组','Find in terminal':'在终端中查找'});
+});
+
 async function load(source, catalog=catalogZh, runtimeUrl) {
   const url='data:text/javascript;base64,'+Buffer.from(catalog).toString('base64');
   source=source.replace(/(['"])\.\/zh-AbCd1234\.js\1/g,JSON.stringify(url));
@@ -75,6 +83,45 @@ test('older builds without a native Chinese catalog keep existing behavior',()=>
   const result=localizeArchive(asar({[messages]:runtime,[en]:catalogEn}),rules);
   assert.equal(result.patched,null);
   assert.deepEqual(result.skipped,[]);
+});
+
+test('0.1.16 renders compiled trees and JSX by hash, preserving slots and other locales', async () => {
+  const compiled = `
+    function format(source,target,values,formats,locale,sourceLocale,hash,maxChars) {
+      return {tree:target??source,values,formats,locale};
+    }
+    export function translate(msg, values={}, formats=msg.$_formats??{}, locale, lookupTranslation) {
+      let tree=msg.$_tree, hash=msg.$_hash, target;
+      if(lookupTranslation) target=lookupTranslation(tree,{hash});
+      return format(tree,target,values,formats,locale,lookupTranslation?'en':locale,hash,msg.maxChars);
+    }
+    export function renderer(){
+      function render({taggedSourceChildren:children,targetJsxChildren:target,locale,defaultLocale,shouldTranslate,hash}){
+        return {children,target,locale,shouldTranslate};
+      }
+      return render;
+    }`;
+  const chinese = 'export default {"1111111111111111":"终端搜索","2222222222222222":[["count"]," 个会话"],"3333333333333333":"Open"};';
+  const moved = assets + 'diffRendering-XyZ12345.js';
+  const result = localizeArchive(asar({[moved]:compiled,[zh]:chinese,[en]:catalogEn}), {...rules,dict:{Open:'打开'}});
+  assert.deepEqual(result.nativeWarnings, []);
+  assert.equal(result.nativeMessageCount, 3);
+  const mod = await load(archive(result.patched).read(moved).toString(), chinese);
+  const msg = {$_tree:'Find in terminal',$_hash:'1111111111111111'};
+  assert.equal(mod.translate(msg, {}, {}, 'en').tree, '终端搜索');
+  assert.equal(mod.translate(msg, {}, {}, 'fr', ()=>'Recherche').tree, 'Recherche');
+  assert.equal(mod.translate({...msg,$_hash:'missing'}, {}, {}, 'en').tree, msg.$_tree);
+  assert.equal(mod.translate({...msg,$_hash:'3333333333333333'}, {}, {}, 'en').tree, '打开');
+  const values = {count:4}, formats = {count:'number'};
+  assert.deepEqual(mod.translate({$_tree:[['count'],' threads'],$_hash:'2222222222222222',$_formats:formats},values,undefined,'en'),
+    {tree:[['count'],' 个会话'],values,formats,locale:'zh'});
+  const child = {onClick(){}};
+  const props = {taggedSourceChildren:[child],targetJsxChildren:null,locale:'en',defaultLocale:'en',shouldTranslate:false,hash:'2222222222222222'};
+  const rich = mod.renderer()(props);
+  assert.equal(rich.children[0],child);
+  assert.deepEqual(rich.target,[['count'],' 个会话']);
+  assert.equal(rich.shouldTranslate,true);
+  assert.equal(mod.renderer()({...props,hash:'missing'}).shouldTranslate,false);
 });
 
 test('partial catalogs translate each available message and use the dictionary before falling back',async()=>{

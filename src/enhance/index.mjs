@@ -59,10 +59,12 @@ export function buildEnhanceExpression(resources, dictionary) {
       const packed = archive(resources);
       const clientAssets = packed.entries.filter(entry =>
         entry.path.startsWith('apps/server/dist/client/assets/') && entry.path.endsWith('.js') && !entry.entry.unpacked && !entry.entry.link);
-      knownUsageBuild = clientAssets.some(entry => /\/ThreadRouteView-[A-Za-z0-9_-]+\.js$/.test(entry.path));
       const discovered = new Set();
       for (const entry of clientAssets) {
         const source = packed.read(entry.path);
+        if (/\/ThreadRouteView-[A-Za-z0-9_-]+\.js$/.test(entry.path) ||
+            (source.includes('activeThreadId:') && source.includes('usage:{providerInstanceId:') &&
+             source.includes('contextWindow:'))) knownUsageBuild = true;
         if ((source.includes('scheduledTasksLive') && source.includes('workflowsLive')) ||
             source.includes('~effect/reactivity/AtomRegistry')) {
           discovered.add('/assets/' + path.posix.basename(entry.path));

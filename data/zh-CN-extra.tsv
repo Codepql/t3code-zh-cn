@@ -3795,3 +3795,36 @@ Quit shortcut behavior	退出快捷键行为
 Language	语言
 Ask before deleting a thread and its chat history.	删除会话及其聊天记录前询问。
 Diffs & pull requests	差异与拉取请求
+New thread in group	在分组中新建会话
+Unpin group	取消置顶分组
+Pin group	置顶分组
+Reopen group	重新打开分组
+Settle group	完成分组
+Wake group	唤醒分组
+Snooze group	稍后提醒我处理此分组
+Rename group	重命名分组
+Ungroup threads	取消分组
+This thread is in its own window	此会话已在独立窗口中打开
+Show window	显示窗口
+Could not load subagents	无法加载子智能体
+No subagents yet	暂无子智能体
+This browser tab is in the main window	此浏览器标签页位于主窗口
+Return to main window to view browser	返回主窗口以查看浏览器
+Could not load this thread	无法加载此会话
+Thread unavailable	会话不可用
+This thread is on an environment this app is not connected to.	此会话位于本应用未连接的环境中。
+This thread is no longer available.	这个会话已不可用。
+Connect to interact	连接以进行交互
+No repositories match	没有匹配的仓库
+Attach files or a folder	添加文件或文件夹
+Files…	文件…
+Folder…	文件夹…
+Remove from this thread	从此会话中移除
+No other repositories	没有其他仓库
+Reply to this response	回复这条回答
+Setting up worktree…	正在设置工作树…
+No messages yet	暂无消息
+Move this thread to another machine?	将此会话移动到另一台机器？
+Include the conversation	包含对话
+Quote selection in composer	在输入框中引用选区
+Find in terminal	在终端中查找

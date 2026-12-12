@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/t3code-zh-cn?style=flat-square&color=2563eb)](https://www.npmjs.com/package/t3code-zh-cn)
 [![license](https://img.shields.io/github/license/Codepql/t3code-zh-cn?style=flat-square&color=15803d)](./LICENSE)
 [![node](https://img.shields.io/badge/node-%3E%3D18-0f766e?style=flat-square)](https://nodejs.org/)
-[![T3 Code](https://img.shields.io/badge/T3%20Code-0.1.8%20~%200.1.15-7c3aed?style=flat-square)](./docs/translation-coverage.md)
+[![T3 Code](https://img.shields.io/badge/T3%20Code-0.1.8%20~%200.1.16-7c3aed?style=flat-square)](./docs/translation-coverage.md)
 
 一键安装 / 点原版图标直接可用 / 一键还原 / 5 视图 Bento 监控面板 / 极简输入胶囊
 
@@ -28,7 +28,7 @@
 | **5 视图 Bento 仪表盘** | 宽屏下自动停靠右侧（聊天区自适应让出空间），包含 **当前**、**历史**、**洞察**、**Agent**、**任务** 五大视图 |
 | **近 7 天 / 30 天全局洞察** | 直接读取 T3 Code 本地只读 `usageSummary`，聚合展示费用、缓存已省金额、全局缓存命中率、日趋势三色堆叠图及 Top 8 按模型分布 |
 | **逐轮 Token 构成与趋势** | 三色堆叠条 / 堆叠柱状图拆解「未缓存输入 / 缓存读取 / 输出」；每条助手回复下方附带轻量 Token 微胶囊及本轮缓存命中率 |
-| **一键还原与跨版本适配** | 安装前自动 SHA256 备份，随时可用 `restore` 一键还原到原始英文；动态发现前端模块，适配 T3 Code 0.1.15+ |
+| **一键还原与跨版本适配** | 安装前自动校验并备份原始资源，支持 `restore` 还原。已适配 Windows 版 T3 Code 0.1.16 的会话分组、子智能体面板和终端搜索文案 |
 
 > [!NOTE]
 > **本地优先与安全边界**：仪表盘仅读取 T3 Code 已加载的本地只读状态与统计数据，不上传任何对话正文、代码或凭据，也不额外消耗任何 LLM Token。

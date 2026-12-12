@@ -123,7 +123,10 @@ try {
     const patchedSha256 = sha(result.patched);
     console.log(`扫描完成：T3 Code ${version}，${result.fileCount} 个界面文件，${result.count} 处中文替换。未收录的文字保留英文。`);
     if (result.dashboardInjected) console.log('已内置增强仪表盘（5 视图 Bento 面板 + 输入框胶囊 + 回复 Token 微胶囊），直接打开 T3 Code 即可使用。');
-    if (result.nativeMessageCount || result.nativeRichTextCount) console.log(`已接入 ${result.nativeMessageCount} 条中文消息、${result.nativeRichTextCount} 条中文富文本，支持默认英语模式。`);
+    if (result.nativeMessageCount || result.nativeRichTextCount) {
+      const rich = result.nativeRichTextCount ? `、${result.nativeRichTextCount} 条中文富文本` : '';
+      console.log(`已接入 ${result.nativeMessageCount} 条中文消息${rich}，支持默认英语模式。`);
+    }
     if (result.skipped.length) console.log(`另有 ${result.skipped.length} 个文件无法处理，已保持原样：` + result.skipped.map(s => path.basename(s.path)).join('、'));
     if (mode === 'apply') {
       ensureClosed(installDir);
